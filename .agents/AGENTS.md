@@ -60,3 +60,12 @@ Whenever completing a feature release or significant MR, you **MUST** ensure doc
 
 # 🔄 Auto-Closing GitLab Issues Rule
 Whenever creating or updating a Merge Request (MR), you **MUST** include closing keywords (e.g., `Closes #<issue_id>`, `Fixes #<issue_id>`, or `Resolves #<issue_id>`) in the MR Description body or commit messages for all resolved issue cards. This ensures GitLab automatically closes the corresponding issue cards upon MR merge into the target branch without manual intervention.
+
+# 🤖 Agent credentials (glab/gh)
+
+Agent sessions run with a dedicated **bot identity** for `glab`/`gh`; credentials
+are injected via env (`GLAB_CONFIG_DIR` / `GH_CONFIG_DIR`, set by `with-bot`).
+Never run `glab auth login` / `gh auth login`, and never edit or commit token files.
+
+If a `glab`/`gh` command fails with 401/403, report it to the user — do **not**
+re-authenticate, switch accounts, or fall back to a personal token.
