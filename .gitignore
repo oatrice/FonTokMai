@@ -81,3 +81,6 @@ scratch/
 .neon
 .vercel
 .env*
+
+# Freebuff (local agent tool state)
+.freebuff/
