@@ -4,7 +4,7 @@ set -e
 
 PROJECT_ID=${GCP_PROJECT:-"fonmayang"}
 LOCATION=${GCP_LOCATION:-"asia-southeast1"}
-SERVICE_NAME="fontokmai-api"
+SERVICE_NAME="${CLOUD_RUN_SERVICE:-fontokmai-api}"
 
 # 1. Fetch Cloud Run URL
 echo "Fetching Cloud Run URL for service '$SERVICE_NAME' in '$LOCATION'..."

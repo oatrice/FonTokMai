@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Vercel Dual Deployment in GitLab CI**:
+  - Added `deploy_vercel` job in `.gitlab-ci.yml` supporting Vercel CLI deployments for `dev`, `staging`, and `main` (`--prod`).
+  - Configured project-level variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` with automatic token checking.
+
+### Changed
+- **Cloud Scheduler & Telegram Webhook Scoping**:
+  - Scoped production Telegram webhook update and Cloud Scheduler setup to `main` branch deployments only.
+  - Dynamically resolved deployed service URL (`fontokmai-api-dev`, `fontokmai-api-staging`, `fontokmai-api`) in `deploy_cloud_run`.
+  - Parameterized `SERVICE_NAME` in `setup_schedulers.sh` via `$CLOUD_RUN_SERVICE`.
+- **CI Job Duration & Stability Optimizations**:
+  - Fixed unmocked `WeatherManager` in `test_line_integration.py` (`test_line_webhook_success_flow`), dropping test duration from ~61.5s to ~0.02s.
+  - Configured Next.js production build (`npm run build`) in `test_e2e` and optimized Playwright to start `next start` on CI, eliminating dev-server compilation delays and resolving flaky navigation timeouts (#345).
+
 ## [0.77.2] - 2026-11-11
 
 ### Added
