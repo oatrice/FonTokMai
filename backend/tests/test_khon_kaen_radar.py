@@ -32,8 +32,8 @@ from app.services.tmd_radar.clustering import TMDClusteringMixin
 # ---------------------------------------------------------------------------
 # Constants (ground truth) - change ONLY after deliberate calibration
 # ---------------------------------------------------------------------------
-KKN240_CENTER_LAT = 16.4322
-KKN240_CENTER_LNG = 102.8236
+KKN240_CENTER_LAT = 16.43
+KKN240_CENTER_LNG = 102.83
 KKN240_RADIUS_KM  = 240.0
 KKN240_CROP_X     = 71
 KKN240_CROP_Y     = 29
@@ -377,7 +377,7 @@ class TestKkn240BboxCoverage:
         ("Nong Khai",     17.8726, 102.7420),
         ("Thabo",         THABO_LAT, THABO_LNG),
         ("Roi Et",        16.0538, 103.6520),
-        ("Kalasin",       16.4322, 103.5062),
+        ("Kalasin",       16.43, 103.5062),
         ("Maha Sarakham", 16.1847, 103.3000),
         ("Loei",          17.4869, 101.7225),
     ])

@@ -63,6 +63,17 @@ class RadarStationSaveRequest(BaseModel):
     loop_crop_height: int = 680
     projection_type: str = "azimuthal"
     is_active: bool = True
+    # QuadCalibrationOffset — Rectangle overlay mode; identity: offset=0, scale=1
+    quad_offset_lat: Optional[float] = None
+    quad_offset_lng: Optional[float] = None
+    quad_scale_lat:  Optional[float] = None
+    quad_scale_lng:  Optional[float] = None
+    # AzimuthalCalibration — Azimuthal reprojection mode (separate from quad_*)
+    az_offset_lat: Optional[float] = None
+    az_offset_lng: Optional[float] = None
+    az_scale_lat:  Optional[float] = None
+    az_scale_lng:  Optional[float] = None
+
 
 class RadarPreviewResponse(BaseModel):
     code: str
@@ -297,33 +308,61 @@ async def list_radar_stations(db=Depends(get_async_db)):
 
     repo = RadarStationRepository(db)
     stations = await repo.get_all_stations()
-    return [
-        {
-            "code": s.code,
-            "name": s.name,
-            "static_image_url": s.static_image_url,
-            "loop_page_url": s.loop_page_url,
-            "loop_gif_url": s.loop_gif_url,
-            "center_lat": s.center_lat,
-            "center_lng": s.center_lng,
-            "radius_km": s.radius_km,
-            "bbox": {
-                "lat_max": s.lat_max,
-                "lng_min": s.lng_min,
-                "lat_min": s.lat_min,
-                "lng_max": s.lng_max
-            },
-            "static_crop": {
-                "x": s.static_crop_x,
-                "y": s.static_crop_y,
-                "width": s.static_crop_width,
-                "height": s.static_crop_height
-            },
-            "is_active": bool(s.is_active),
-            "updated_at": s.updated_at.isoformat() if s.updated_at else None
-        }
-        for s in stations
-    ]
+    return [_station_to_dict(s) for s in stations]
+
+
+@router.get("/stations/{code}")
+async def get_radar_station(code: str, db=Depends(get_async_db)):
+    """Get a single radar station by code, including calibration fields."""
+    repo = RadarStationRepository(db)
+    station = await repo.get_station(code)
+    if not station:
+        raise HTTPException(status_code=404, detail=f"Radar station '{code}' not found.")
+    return _station_to_dict(station)
+
+
+def _station_to_dict(s) -> dict:
+    """Serialize a RadarStationModel to a dict including calibration."""
+    return {
+        "code": s.code,
+        "name": s.name,
+        "static_image_url": s.static_image_url,
+        "loop_page_url": s.loop_page_url,
+        "loop_gif_url": s.loop_gif_url,
+        "center_lat": s.center_lat,
+        "center_lng": s.center_lng,
+        "radius_km": s.radius_km,
+        "bbox": {
+            "lat_max": s.lat_max,
+            "lng_min": s.lng_min,
+            "lat_min": s.lat_min,
+            "lng_max": s.lng_max,
+        },
+        "static_crop": {
+            "x": s.static_crop_x,
+            "y": s.static_crop_y,
+            "width": s.static_crop_width,
+            "height": s.static_crop_height,
+        },
+        "projection_type": getattr(s, "projection_type", "azimuthal"),
+        "is_active": bool(s.is_active),
+        "updated_at": s.updated_at.isoformat() if s.updated_at else None,
+        # QuadCalibrationOffset — Rectangle overlay mode; default to identity if not set
+        "calibration": {
+            "offset_lat": s.quad_offset_lat if s.quad_offset_lat is not None else 0.0,
+            "offset_lng": s.quad_offset_lng if s.quad_offset_lng is not None else 0.0,
+            "scale_lat":  s.quad_scale_lat  if s.quad_scale_lat  is not None else 1.0,
+            "scale_lng":  s.quad_scale_lng  if s.quad_scale_lng  is not None else 1.0,
+        },
+        # AzimuthalCalibration — Azimuthal reprojection mode
+        "az_calibration": {
+            "offset_lat": s.az_offset_lat if s.az_offset_lat is not None else 0.0,
+            "offset_lng": s.az_offset_lng if s.az_offset_lng is not None else 0.0,
+            "scale_lat":  s.az_scale_lat  if s.az_scale_lat  is not None else 1.0,
+            "scale_lng":  s.az_scale_lng  if s.az_scale_lng  is not None else 1.0,
+        },
+    }
+
 
 @router.post("/stations")
 async def save_radar_station(req: RadarStationSaveRequest, db=Depends(get_async_db)):
@@ -354,3 +393,75 @@ async def toggle_radar_station(code: str, is_active: bool, db=Depends(get_async_
         raise HTTPException(status_code=404, detail=f"Radar station {code} not found.")
     radar_registry.invalidate_cache()
     return {"status": "ok", "code": code, "is_active": bool(updated.is_active)}
+
+
+@router.get("/proxy-image/{code}")
+async def proxy_radar_image(code: str, db=Depends(get_async_db)):
+    """
+    CORS proxy for TMD radar GIF images.
+    TMD servers don't send Access-Control-Allow-Origin headers, so browsers
+    block canvas pixel access (needed for azimuthal reprojection on the client).
+    This endpoint fetches the image server-side and re-serves it with CORS headers.
+
+    Used by: Calibrate page → Azimuthal reprojection mode
+    """
+    from fastapi.responses import Response as FastAPIResponse
+    from app.services.tmd_radar_config import STATIONS
+
+    # Resolve image URL — try DB first, then static catalog
+    station_model = None
+    try:
+        repo = RadarStationRepository(db)
+        station_model = await repo.get_station(code)
+    except Exception:
+        pass
+
+    if station_model and station_model.static_image_url:
+        image_url = station_model.static_image_url
+    elif code in STATIONS:
+        image_url = STATIONS[code].static_image_url
+    else:
+        raise HTTPException(status_code=404, detail=f"Station '{code}' not found")
+
+    if not image_url:
+        raise HTTPException(status_code=404, detail=f"No image URL for station '{code}'")
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+            resp = await client.get(
+                image_url,
+                headers={"User-Agent": "Mozilla/5.0 (FonMaYang calibration tool)"},
+            )
+            resp.raise_for_status()
+    except httpx.HTTPStatusError as e:
+        raise HTTPException(status_code=502, detail=f"TMD server error: {e.response.status_code}")
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch radar image: {e}")
+
+    content_type = resp.headers.get("content-type", "image/gif")
+
+    return FastAPIResponse(
+        content=resp.content,
+        media_type=content_type,
+        headers={
+            "Access-Control-Allow-Origin": "*",
+            "Cache-Control": "public, max-age=120",  # cache 2 min (radar updates every 6-10 min)
+            "X-Proxied-From": image_url,
+        },
+    )
+
+
+@router.post("/sync")
+async def sync_live_tmd_radar():
+    """
+    Trigger an immediate background/realtime sync of TMD radar frames for all active stations.
+    Updates the local and production radar cache with fresh TMD live images.
+    """
+    from app.scheduler_tasks import fetch_tmd_radar_routine
+    try:
+        await fetch_tmd_radar_routine()
+        return {"status": "ok", "message": "ซิงค์ข้อมูลเรดาร์ล่าสุดจาก TMD สำเร็จ"}
+    except Exception as e:
+        logger.error(f"Manual radar sync failed: {e}")
+        return {"status": "error", "message": str(e)}
+

@@ -35,14 +35,14 @@ async def test_upsert_and_get_station(async_session):
         "lng_min": 98.59,
         "lat_min": 11.53,
         "lng_max": 102.91,
-        "static_crop_x": 267,
-        "static_crop_y": 197,
-        "static_crop_width": 402,
-        "static_crop_height": 402,
-        "loop_crop_x": 267,
-        "loop_crop_y": 197,
-        "loop_crop_width": 402,
-        "loop_crop_height": 402,
+        "static_crop_x": 72,
+        "static_crop_y": 2,
+        "static_crop_width": 792,
+        "static_crop_height": 792,
+        "loop_crop_x": 72,
+        "loop_crop_y": 2,
+        "loop_crop_width": 792,
+        "loop_crop_height": 792,
         "is_active": True
     }
     
@@ -53,7 +53,7 @@ async def test_upsert_and_get_station(async_session):
     fetched = await repo.get_station("svp240")
     assert fetched is not None
     assert fetched.name == "Bangkok Suvarnabhumi (240km)"
-    assert fetched.static_crop_x == 267
+    assert fetched.static_crop_x == 72
 
 @pytest.mark.asyncio
 async def test_get_all_active_stations(async_session):
@@ -63,8 +63,8 @@ async def test_get_all_active_stations(async_session):
         "code": "kkn240",
         "name": "Khon Kaen (240km)",
         "static_image_url": "https://weather.tmd.go.th/kkn/kkn240_latest.gif",
-        "center_lat": 16.4322,
-        "center_lng": 102.8236,
+        "center_lat": 16.43,
+        "center_lng": 102.83,
         "lat_max": 18.59, "lng_min": 100.67, "lat_min": 14.27, "lng_max": 104.99,
         "is_active": True
     }

@@ -45,8 +45,8 @@ export async function GET() {
       {
         code: "kkn120",
         name: "Khon Kaen (120km) / ขอนแก่น",
-        center_lat: 16.4322,
-        center_lng: 102.8236,
+        center_lat: 16.43,
+        center_lng: 102.83,
         radius_km: 120,
         status: "delayed",
         is_active: true,
@@ -58,8 +58,8 @@ export async function GET() {
       {
         code: "kkn240",
         name: "Khon Kaen (240km) / ขอนแก่น",
-        center_lat: 16.4322,
-        center_lng: 102.8236,
+        center_lat: 16.43,
+        center_lng: 102.83,
         radius_km: 240,
         status: "online",
         latency_minutes: 6.5,
@@ -67,6 +67,7 @@ export async function GET() {
         image_url: "https://weather.tmd.go.th/kkn/kkn240_latest.gif",
         loop_url: "https://weather.tmd.go.th/kknLoop.php",
       },
+
       {
         code: "skn240",
         name: "Sakon Nakhon (240km) / สกลนคร",
@@ -162,6 +163,32 @@ export async function GET() {
         last_frame_timestamp: new Date(Date.now() - 11 * 60000).toISOString(),
         image_url: "https://weather.tmd.go.th/tak/tak240_latest.jpg",
         loop_url: "https://weather.tmd.go.th/takloop.php",
+      },
+      {
+        code: "cmi240",
+        name: "Chiang Mai (240km) / เชียงใหม่",
+        center_lat: 18.77,
+        center_lng: 98.97,
+        radius_km: 240,
+        status: "offline",
+        is_active: false, // Note: TMD commented out Chiang Mai station on weather.tmd.go.th/cmi240.php
+        latency_minutes: 999.0,
+        last_frame_timestamp: new Date(Date.now() - 999 * 60000).toISOString(),
+        image_url: "https://weather.tmd.go.th/cmi/cmi240_latest.jpg",
+        loop_url: "https://weather.tmd.go.th/cmiLoop.php",
+      },
+      {
+        code: "pkt240",
+        name: "Phuket (240km) / ภูเก็ต",
+        center_lat: 7.88,
+        center_lng: 98.32,
+        radius_km: 240,
+        status: "online",
+        is_active: true,
+        latency_minutes: 5.0,
+        last_frame_timestamp: new Date(Date.now() - 5 * 60000).toISOString(),
+        image_url: "https://weather.tmd.go.th/pkt/pkt240_latest.jpg",
+        loop_url: "https://weather.tmd.go.th/pktLoop.php",
       },
       {
         code: "cri",

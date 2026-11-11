@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import Link from "next/link";
 import { GlassNavbar } from "@/components/GlassNavbar";
 import { RadarCoverageMap, DEFAULT_STATIONS, RadarStationCoverage } from "@/components/RadarCoverageMap";
 import { RadarCloudMap, CloudCluster, RadarStation } from "@/components/map/RadarCloudMap";
@@ -73,6 +74,7 @@ export default function AdminRadarPage() {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [tableLoading, setTableLoading] = useState<boolean>(true);
+  const [syncingLive, setSyncingLive] = useState<boolean>(false);
   const [message, setMessage] = useState<string>("");
   const [lastRefreshed, setLastRefreshed] = useState<Date>(new Date());
   const [isMounted, setIsMounted] = useState(false);
@@ -343,6 +345,28 @@ export default function AdminRadarPage() {
   useEffect(() => {
     fetchAllData();
   }, [fetchAllData]);
+
+  // Trigger immediate live TMD radar sync
+  const handleSyncLiveRadar = async () => {
+    setSyncingLive(true);
+    setMessage("⏳ กำลังสั่งการให้ระบบดึงภาพเรดาร์สดล่าสุดจาก TMD ทุกสถานี...");
+    try {
+      const res = await fetch("/api/admin/radar/sync", {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (res.ok && data.status === "ok") {
+        setMessage("✅ ซิงค์ภาพเรดาร์ล่าสุดจาก TMD สำเร็จแล้ว ข้อมูลสถานะถูกอัปเดตเรียบร้อย");
+        await fetchAllData();
+      } else {
+        setMessage(`⚠️ ไม่สามารถซิงค์ภาพได้: ${data.message || "Unknown error"}`);
+      }
+    } catch (err: any) {
+      setMessage(`❌ เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์: ${err.message}`);
+    } finally {
+      setSyncingLive(false);
+    }
+  };
 
   // Select station from map or table
   const handleSelectStation = (st: Station) => {
@@ -782,10 +806,14 @@ export default function AdminRadarPage() {
     };
   };
 
-  // KPI Metrics
-  const onlineCount = stationStatuses.filter((st) => st.status === "online").length;
-  const delayedCount = stationStatuses.filter((st) => st.status === "delayed").length;
-  const offlineCount = stationStatuses.filter((st) => st.status === "offline").length;
+  // Filtered stations for display (hiding kkn120 from primary views as requested)
+  const displayStations = useMemo(() => stations.filter((s) => s.code !== "kkn120"), [stations]);
+  const displayStatuses = useMemo(() => stationStatuses.filter((s) => s.code !== "kkn120"), [stationStatuses]);
+
+  // KPI Metrics (based on primary nationwide stations)
+  const onlineCount = displayStatuses.filter((st) => st.status === "online").length;
+  const delayedCount = displayStatuses.filter((st) => st.status === "delayed").length;
+  const offlineCount = displayStatuses.filter((st) => st.status === "offline").length;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-20">
@@ -808,7 +836,7 @@ export default function AdminRadarPage() {
               TMD Radar Administration & Live Operations
             </h1>
             <p className="mt-1 text-sm text-slate-400">
-              ระบบตรวจสอบสถานะความพร้อมและปรับแต่งขอบเขตสถานีเรดาร์ตรวจอากาศทั่วประเทศ (13 สถานี)
+              ระบบตรวจสอบสถานะความพร้อมและปรับแต่งขอบเขตสถานีเรดาร์ตรวจอากาศทั่วประเทศ ({stations.filter((s) => s.code !== "kkn120").length || 14} สถานี)
             </p>
           </div>
 
@@ -818,19 +846,35 @@ export default function AdminRadarPage() {
             </span>
             <button
               onClick={fetchAllData}
-              disabled={tableLoading}
-              className="flex items-center gap-2 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-xl shadow-lg shadow-sky-600/20 transition-all"
+              disabled={tableLoading || syncingLive}
+              className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-xl border border-slate-700 transition-all"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${tableLoading ? "animate-spin" : ""}`} />
               รีเฟรชข้อมูล
             </button>
+            <button
+              onClick={handleSyncLiveRadar}
+              disabled={syncingLive || tableLoading}
+              className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-xl shadow-lg shadow-emerald-600/20 transition-all"
+              title="สั่งให้ระบบดึงภาพเรดาร์สดล่าสุดจาก TMD ทุกสถานีเข้าฐานข้อมูลทันที"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncingLive ? "animate-spin" : ""}`} />
+              {syncingLive ? "กำลังดึงภาพ TMD..." : "ดึงภาพสดจาก TMD"}
+            </button>
+            <Link
+              href="/admin/radar/fine-tune-v2/calibrate"
+              className="flex items-center gap-2 bg-gradient-to-r from-cyan-600 to-sky-600 hover:from-cyan-500 hover:to-sky-500 text-white text-xs font-semibold px-4 py-2 rounded-xl shadow-lg shadow-cyan-600/20 transition-all border border-cyan-400/30"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              Fine-Tune Calibrate v2
+            </Link>
             {stations.length === 0 && (
               <button
                 onClick={handleSeedDatabase}
                 disabled={loading}
                 className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-xl transition-all"
               >
-                📦 นำเข้า 13 สถานีตั้งต้นเข้า Neon DB
+                📦 นำเข้า 14 สถานีตั้งต้นเข้า Neon DB
               </button>
             )}
           </div>
@@ -845,15 +889,34 @@ export default function AdminRadarPage() {
           </div>
         )}
 
+        {/* Offline Warning Banner for Local Dev / Stale Cache */}
+        {!tableLoading && onlineCount === 0 && displayStations.length > 0 && (
+          <div className="bg-amber-950/30 border border-amber-800/60 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-200 text-xs">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+              <span>
+                <b>สถานีทั้งหมดแสดงสถานะ Offline:</b> ข้อมูลเรดาร์ในเครื่องยังไม่ได้รับการซิงค์จาก TMD ใน 60 นาทีที่ผ่านมา (ใน Production ระบบ Cloud Scheduler จะซิงค์ทุก 5 นาทีอัตโนมัติ)
+              </span>
+            </div>
+            <button
+              onClick={handleSyncLiveRadar}
+              disabled={syncingLive}
+              className="bg-amber-600 hover:bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg shrink-0 self-start sm:self-auto transition-all shadow-md shadow-amber-600/20"
+            >
+              {syncingLive ? "กำลังดึงภาพ TMD..." : "🔄 ซิงค์ภาพสดเดี๋ยวนี้"}
+            </button>
+          </div>
+        )}
+
         {/* Section 1: KPI Metrics Overview */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Stations</span>
             <div className="text-3xl font-extrabold text-white mt-1">
               {tableLoading ? (
-                <div className="h-8 w-12 bg-slate-800 rounded my-0.5" />
+                <div className="h-8 w-12 bg-slate-800 rounded my-0.5 animate-pulse" />
               ) : (
-                stations.length || 13
+                displayStations.length || 14
               )}
             </div>
           </div>
@@ -863,7 +926,7 @@ export default function AdminRadarPage() {
             </span>
             <div className="text-3xl font-extrabold text-emerald-300 mt-1">
               {tableLoading ? (
-                <div className="h-8 w-12 bg-emerald-900/40 rounded my-0.5" />
+                <div className="h-8 w-12 bg-emerald-900/40 rounded my-0.5 animate-pulse" />
               ) : (
                 onlineCount
               )}
@@ -875,7 +938,7 @@ export default function AdminRadarPage() {
             </span>
             <div className="text-3xl font-extrabold text-amber-300 mt-1">
               {tableLoading ? (
-                <div className="h-8 w-12 bg-amber-900/40 rounded my-0.5" />
+                <div className="h-8 w-12 bg-amber-900/40 rounded my-0.5 animate-pulse" />
               ) : (
                 delayedCount
               )}
@@ -887,7 +950,7 @@ export default function AdminRadarPage() {
             </span>
             <div className="text-3xl font-extrabold text-rose-300 mt-1">
               {tableLoading ? (
-                <div className="h-8 w-12 bg-rose-900/40 rounded my-0.5" />
+                <div className="h-8 w-12 bg-rose-900/40 rounded my-0.5 animate-pulse" />
               ) : (
                 offlineCount
               )}
@@ -923,7 +986,7 @@ export default function AdminRadarPage() {
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
-                <span>13 สถานีเรดาร์ (Coverage)</span>
+                <span>{stations.filter((s) => s.code !== "kkn120").length || 14} สถานีเรดาร์ (Coverage)</span>
               </button>
               <button
                 onClick={() => setMapDisplayTab("trajectory")}
@@ -941,33 +1004,34 @@ export default function AdminRadarPage() {
 
           {mapDisplayTab === "coverage" ? (
             <RadarCoverageMap
+              isLoading={tableLoading}
               stations={
-                stations.length > 0
-                  ? stations.map((s) => {
-                      const stStatus = stationStatuses.find(st => st.code === s.code);
-                      return {
-                        code: s.code,
-                        name: s.name,
-                        center_lat: s.center_lat,
-                        center_lng: s.center_lng,
-                        radius_km: s.radius_km,
-                        is_active: s.is_active,
-                        status: stStatus ? stStatus.status : (s.is_active ? "online" : "offline"),
-                        latency_minutes: stStatus?.latency_minutes,
-                        last_frame_timestamp: stStatus?.last_frame_timestamp,
-                        region:
-                          s.code.startsWith("cmi") || s.code.startsWith("phs") || s.code === "tak" || s.code === "cri"
-                            ? "north"
-                            : s.code.startsWith("kkn") || s.code.startsWith("skn") || s.code.startsWith("ubn")
-                            ? "northeast"
-                            : s.code.startsWith("chn") || s.code.startsWith("svp") || s.code.startsWith("ntp")
-                            ? "central"
-                            : s.code.startsWith("ryg")
-                            ? "east"
-                            : "south",
-                      };
-                    })
-                  : DEFAULT_STATIONS
+                (stations.length > 0 ? stations : DEFAULT_STATIONS)
+                  .filter((s) => s.code !== "kkn120")
+                  .map((s) => {
+                    const stStatus = stationStatuses.find(st => st.code === s.code);
+                    return {
+                      code: s.code,
+                      name: s.name,
+                      center_lat: s.center_lat,
+                      center_lng: s.center_lng,
+                      radius_km: s.radius_km,
+                      is_active: s.is_active,
+                      status: tableLoading ? undefined : (stStatus ? stStatus.status : (s.code === "cmi240" ? "offline" : undefined)),
+                      latency_minutes: stStatus?.latency_minutes,
+                      last_frame_timestamp: stStatus?.last_frame_timestamp,
+                      region:
+                        s.code.startsWith("cmi") || s.code.startsWith("phs") || s.code === "tak" || s.code === "cri"
+                          ? "north"
+                          : s.code.startsWith("kkn") || s.code.startsWith("skn") || s.code.startsWith("ubn")
+                          ? "northeast"
+                          : s.code.startsWith("chn") || s.code.startsWith("svp")
+                          ? "central"
+                          : s.code.startsWith("ryg")
+                          ? "east"
+                          : "south",
+                    };
+                  })
               }
               onSelectStation={(stCode) => {
                 const found = stations.find((s) => s.code === stCode);
@@ -980,7 +1044,7 @@ export default function AdminRadarPage() {
             <RadarCloudMap
               stations={
                 (stations.length > 0 ? stations : DEFAULT_STATIONS)
-                  .filter((s) => s.is_active && s.code !== "kkn120")
+                  .filter((s) => s.code !== "kkn120")
                   .map((s) => {
                     const stStatus = stationStatuses.find(st => st.code === s.code);
                     return {
@@ -989,7 +1053,7 @@ export default function AdminRadarPage() {
                       center_lat: s.center_lat,
                       center_lng: s.center_lng,
                       radius_km: s.radius_km,
-                      status: (stStatus?.status || (s.is_active ? "online" : "offline")) as "online" | "delayed" | "offline",
+                      status: (stStatus?.status || (s.code === "cmi240" ? "offline" : (tableLoading ? "offline" : (s.is_active ? "online" : "offline")))) as "online" | "delayed" | "offline",
                       latency_minutes: stStatus?.latency_minutes || 0,
                       last_frame_timestamp: stStatus?.last_frame_timestamp || new Date().toISOString(),
                     };
@@ -1013,7 +1077,7 @@ export default function AdminRadarPage() {
             <div>
               <h2 className="text-lg font-bold text-slate-100 flex items-center gap-2">
                 <Radio className="w-5 h-5 text-cyan-400" />
-                ภาพเรดาร์ตรวจอากาศจริง 13 สถานีทั่วประเทศ vs ขอบเขตกลุ่มฝนที่สกัดได้ (Live Radar Contour Verification)
+                ภาพเรดาร์ตรวจอากาศจริง {(stations.length > 0 ? stations : DEFAULT_STATIONS).filter((s) => s.code !== "kkn120").length} สถานีทั่วประเทศ vs ขอบเขตกลุ่มฝนที่สกัดได้ (Live Radar Contour Verification)
               </h2>
               <p className="text-xs text-slate-400 mt-1">
                 เปรียบเทียบภาพเรดาร์จริง (TMD Raw Frames) กับรัศมีและกลุ่มฝนที่ระบบสกัดได้ เพื่อตรวจสอบความถูกต้องของการตรวจจับแบบ Real-Time
@@ -1052,15 +1116,19 @@ export default function AdminRadarPage() {
                     {/* Header */}
                     <div className="p-3 bg-slate-900/90 border-b border-slate-800/80 flex items-center justify-between">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                            stStatus?.status === "online"
-                              ? "bg-emerald-400 "
-                              : stStatus?.status === "delayed"
-                              ? "bg-amber-400"
-                              : "bg-rose-400"
-                          }`}
-                        />
+                        {tableLoading || !stStatus ? (
+                          <span className="w-2 h-2 rounded-full bg-slate-700 animate-pulse flex-shrink-0" />
+                        ) : (
+                          <span
+                            className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                              stStatus.status === "online"
+                                ? "bg-emerald-400"
+                                : stStatus.status === "delayed"
+                                ? "bg-amber-400"
+                                : "bg-rose-400"
+                            }`}
+                          />
+                        )}
                         <span className="text-xs font-bold text-slate-200 truncate">{st.name.split("/")[0]}</span>
                       </div>
                       <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 font-semibold uppercase">
@@ -1894,10 +1962,10 @@ export default function AdminRadarPage() {
         {/* Section 5: All Stations Table */}
         <section className="bg-slate-900/50 border border-slate-800 rounded-3xl p-6 shadow-2xl backdrop-blur">
           <h2 className="text-lg font-bold text-slate-100 mb-1 flex items-center gap-2">
-            📋 4. รายการสถานีเรดาร์ทั้งหมดในระบบ ({stations.length} สถานี)
+            📋 4. รายการสถานีเรดาร์ทั้งหมดในระบบ ({displayStations.length || 14} สถานี)
           </h2>
           <p className="text-xs text-slate-400 mb-4">
-            💡 คลิกแถวสถานีในตารางเพื่อเลือกและเลื่อนไปยังเครื่องมือปรับจูนขอบเขตทันที
+            💡 คลิกแถวสถานีในตารางเพื่อเลือกและเลื่อนไปยังเครื่องมือปรับจูนขอบเขตทันที (ซ่อนสถานีย่อย 120km)
           </p>
 
           <div className="overflow-x-auto">
@@ -1914,30 +1982,36 @@ export default function AdminRadarPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {tableLoading ? (
-                  <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-400">
-                      <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-sky-400" />
-                      กำลังโหลดข้อมูลสถานีเรดาร์จาก Database...
-                    </td>
-                  </tr>
-                ) : stations.length === 0 ? (
+                {tableLoading && stations.length === 0 ? (
+                  Array.from({ length: 6 }).map((_, idx) => (
+                    <tr key={`skeleton-${idx}`} className="animate-pulse">
+                      <td className="py-3 px-4"><div className="h-4 w-12 bg-slate-800 rounded" /></td>
+                      <td className="py-3 px-4"><div className="h-4 w-36 bg-slate-800 rounded" /></td>
+                      <td className="py-3 px-4"><div className="h-4 w-24 bg-slate-800 rounded" /></td>
+                      <td className="py-3 px-4"><div className="h-4 w-16 bg-slate-800 rounded" /></td>
+                      <td className="py-3 px-4"><div className="h-4 w-28 bg-slate-800 rounded" /></td>
+                      <td className="py-3 px-4"><div className="h-5 w-16 bg-slate-800/80 border border-slate-700/50 rounded-full" /></td>
+                      <td className="py-3 px-4 text-right"><div className="h-6 w-14 bg-slate-800 rounded-lg ml-auto" /></td>
+                    </tr>
+                  ))
+                ) : displayStations.length === 0 && !tableLoading ? (
                   <tr>
                     <td colSpan={7} className="py-6 text-center text-slate-500">
-                      ไม่พบสถานีเรดาร์ — กดปุ่ม <b>"นำเข้า 13 สถานีตั้งต้นเข้า Neon DB"</b> ด้านบน
+                      ไม่พบสถานีเรดาร์ — กดปุ่ม <b>"นำเข้า 14 สถานีตั้งต้นเข้า Neon DB"</b> ด้านบน
                     </td>
                   </tr>
                 ) : (
                   stations.map((st) => {
                     const isSelected = code === st.code;
+                    const isHiddenSecondary = st.code === "kkn120";
                     const stStatus = stationStatuses.find(s => s.code === st.code);
-                    const statusLabel = stStatus?.status || (st.is_active ? "online" : "offline");
+                    const statusLabel = stStatus?.status || (st.code === "cmi240" ? "offline" : undefined);
 
                     return (
                       <tr
                         key={st.code}
                         onClick={() => handleSelectStation(st)}
-                        className={`cursor-pointer transition-colors ${
+                        className={`cursor-pointer transition-colors ${isHiddenSecondary ? "hidden" : ""} ${
                           isSelected ? "bg-sky-950/40 text-white" : "hover:bg-slate-800/40 text-slate-300"
                         }`}
                       >
@@ -1949,17 +2023,21 @@ export default function AdminRadarPage() {
                           {st.static_crop.x}, {st.static_crop.y}, {st.static_crop.width}, {st.static_crop.height}
                         </td>
                         <td className="py-3 px-4">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
-                              statusLabel === "online"
-                                ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                                : statusLabel === "delayed"
-                                ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                                : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
-                            }`}
-                          >
-                            {statusLabel}
-                          </span>
+                          {tableLoading || !statusLabel ? (
+                            <div className="h-5 w-16 bg-slate-800/80 border border-slate-700/50 rounded-full animate-pulse" />
+                          ) : (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
+                                statusLabel === "online"
+                                  ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                                  : statusLabel === "delayed"
+                                  ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                                  : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                              }`}
+                            >
+                              {statusLabel}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                           <button

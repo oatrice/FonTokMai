@@ -69,8 +69,8 @@ async def test_fetch_loop_gif_and_extract_frames():
 
 @pytest.mark.asyncio
 async def test_latlng_to_pixel():
-    processor = TMDRadarProcessor(station_code="kkn120")
     config = STATIONS["kkn120"]
+    processor = TMDRadarProcessor(station_code="kkn120", config=config)
     
     # Test Center Point
     center_lat = (config.bbox.lat_max + config.bbox.lat_min) / 2
