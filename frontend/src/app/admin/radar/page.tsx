@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import Link from "next/link";
 import { GlassNavbar } from "@/components/GlassNavbar";
 import { RadarCoverageMap, DEFAULT_STATIONS, RadarStationCoverage } from "@/components/RadarCoverageMap";
 import { RadarCloudMap, CloudCluster, RadarStation } from "@/components/map/RadarCloudMap";
@@ -824,6 +825,13 @@ export default function AdminRadarPage() {
               <RefreshCw className={`w-3.5 h-3.5 ${tableLoading ? "animate-spin" : ""}`} />
               รีเฟรชข้อมูล
             </button>
+            <Link
+              href="/admin/radar/fine-tune-v2/calibrate"
+              className="flex items-center gap-2 bg-gradient-to-r from-cyan-600 to-sky-600 hover:from-cyan-500 hover:to-sky-500 text-white text-xs font-semibold px-4 py-2 rounded-xl shadow-lg shadow-cyan-600/20 transition-all border border-cyan-400/30"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              Fine-Tune Calibrate v2
+            </Link>
             {stations.length === 0 && (
               <button
                 onClick={handleSeedDatabase}

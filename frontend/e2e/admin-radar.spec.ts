@@ -21,8 +21,8 @@ const MOCK_STATIONS = {
     {
       code: "kkn240",
       name: "Khon Kaen (240km)",
-      center_lat: 16.4322,
-      center_lng: 102.8236,
+      center_lat: 16.43,
+      center_lng: 102.83,
       radius_km: 240,
       status: "online",
       is_active: true,
@@ -47,8 +47,8 @@ const MOCK_STATIONS = {
     {
       code: "kkn120",
       name: "Khon Kaen (120km)",
-      center_lat: 16.4322,
-      center_lng: 102.8236,
+      center_lat: 16.43,
+      center_lng: 102.83,
       radius_km: 120,
       status: "delayed",  // M3 fix: NOT "offline"
       is_active: true,
@@ -223,7 +223,7 @@ test.describe("Admin Radar Page /admin/radar", () => {
     await page.click("text=วิเคราะห์ทิศทางเมฆฝน");
 
     const cluster = page.getByTestId("cloud-cluster-cluster-alpha");
-    
+
     // Trajectory card absent before hover
     await expect(page.getByTestId("trajectory-preview-card")).not.toBeVisible();
 
@@ -252,28 +252,28 @@ test.describe("Admin Radar Page /admin/radar", () => {
   });
 
   // ── Zoom controls ───────────────────────────────────────────────────────────
- 
+
   test("H4: Zoom In button increases zoom to approximately 1.35x", async ({ page }) => {
     const zoomInBtn = page.getByLabel("Zoom In");
     await zoomInBtn.click();
- 
+
     // Zoom indicator badge should appear with ~1.35x value
     const badge = page.locator("button:has-text('x')").first();
     await expect(badge).toBeVisible({ timeout: 2000 });
- 
+
     const badgeText = await badge.textContent();
     const value = parseFloat(badgeText?.replace("x", "") ?? "0");
     expect(value).toBeGreaterThan(1.3);
     expect(value).toBeLessThanOrEqual(1.4);
   });
- 
+
   test("H4: double-click on map zooms in multiplicatively (~1.35x)", async ({ page }) => {
     const svgMap = page.locator("svg[role='img']").first();
     await svgMap.dblclick({ force: true });
- 
+
     const badge = page.locator("button:has-text('x')").first();
     await expect(badge).toBeVisible({ timeout: 2000 });
- 
+
     const badgeText = await badge.textContent();
     const value = parseFloat(badgeText?.replace("x", "") ?? "0");
     expect(value).toBeGreaterThan(1.3);

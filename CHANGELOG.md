@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.77.1] - 2026-09-26
 
 ### Added
+- **Radar Calibrator V2: GCP Tie-Points, Visual Diagnostics & Rayong Dual Frame (Issue #344)**:
+  - **GCP Tie-Points Solver (`gcpSolver.ts`, `GcpTiePointsPanel.tsx`)**: Added dual-canvas and geographic pinning for 4 corners + radar center with Ordinary Least Squares (OLS) solver to optimize offset, scale, and crop bounds.
+  - **Rayong (`ryg`/`ryg240`) Full Frame vs Crop Frame Discrepancy Fix**: Fixed `calcFullFrameBounds` to dynamically scale based on measured raw canvas dimensions (1087×800 px), correctly rendering the amber dashed full-frame boundary wider than the cyan crop sweep boundary (728×728 px).
+  - **Visual Diagnosis Enhancements**: Added Neon provincial boundaries overlay, draggable curtain swipe comparator, XOR difference blending mode, sub-pixel magnifier loupe (4x), and Computer Vision auto-alignment.
+  - **Station Selection Persistence**: Persisted selected radar station in `localStorage` (`radar_calibrate_last_station`) across browser refreshes.
+  - **Station-Adaptive Range Rings**: Added support for non-standard concentric range rings (50, 100, 150, 200, 240 km) for Rayong station.
 - **GitHub Actions & GitLab CI Pipeline Parity (Issue #341)**:
   - Added `check_docs_updated` job to `.github/workflows/main.yml` running on pull requests targeting `staging` or `main` to enforce Luma documentation and version synchronization (`CHANGELOG.md`, `VERSION`, `backend/VERSION`, `frontend/package.json`).
   - Added `test_security` job to `.github/workflows/main.yml` executing dedicated radar security, IDOR, SQL injection, and performance polygon test suites.

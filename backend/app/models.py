@@ -202,6 +202,23 @@ class RadarStationModel(Base):
     created_at = Column(DateTime, nullable=True)
     updated_at = Column(DateTime, nullable=True)
 
+    # QuadCalibrationOffset — Rectangle overlay mode (web fine-tune)
+    # Also used by Android KMP for bitmap crop alignment.
+    # offset = shift, scale = stretch. Identity: offset=0, scale=1.
+    quad_offset_lat = Column(Float, nullable=True, default=None)
+    quad_offset_lng = Column(Float, nullable=True, default=None)
+    quad_scale_lat  = Column(Float, nullable=True, default=None)
+    quad_scale_lng  = Column(Float, nullable=True, default=None)
+
+    # AzimuthalCalibration — Azimuthal reprojection mode (web fine-tune only)
+    # Separate because azimuthal only corrects true antenna position offset;
+    # quad_* also compensates for rectangular-stretch projection distortion.
+    az_offset_lat = Column(Float, nullable=True, default=None)
+    az_offset_lng = Column(Float, nullable=True, default=None)
+    az_scale_lat  = Column(Float, nullable=True, default=None)
+    az_scale_lng  = Column(Float, nullable=True, default=None)
+
+
 class SystemConfig(Base):
     __tablename__ = "system_config"
 
