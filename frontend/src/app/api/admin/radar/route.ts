@@ -45,8 +45,8 @@ export async function GET() {
       {
         code: "kkn120",
         name: "Khon Kaen (120km) / ขอนแก่น",
-        center_lat: 16.4322,
-        center_lng: 102.8236,
+        center_lat: 16.43,
+        center_lng: 102.83,
         radius_km: 120,
         status: "delayed",
         is_active: true,
@@ -58,8 +58,8 @@ export async function GET() {
       {
         code: "kkn240",
         name: "Khon Kaen (240km) / ขอนแก่น",
-        center_lat: 16.4322,
-        center_lng: 102.8236,
+        center_lat: 16.43,
+        center_lng: 102.83,
         radius_km: 240,
         status: "online",
         latency_minutes: 6.5,
@@ -67,6 +67,7 @@ export async function GET() {
         image_url: "https://weather.tmd.go.th/kkn/kkn240_latest.gif",
         loop_url: "https://weather.tmd.go.th/kknLoop.php",
       },
+
       {
         code: "skn240",
         name: "Sakon Nakhon (240km) / สกลนคร",

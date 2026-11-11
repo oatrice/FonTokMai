@@ -50,27 +50,30 @@ class StationConfig:
 # Approximate bounding boxes for 120km radius.
 # 1 degree is roughly 111km. 120km is ~1.08 degrees.
 # KKN Center: ~16.43, 102.83
+# KKN 120km Center: 16.43, 102.83
+# latDelta = 120/111.32 = 1.0780°  lngDelta = 120/(111.32*cos(16.43°)) = 1.1239°
 KKN_BBOX = BoundingBox(
-    lat_max=17.53, 
-    lng_min=101.73, 
-    lat_min=15.33, 
-    lng_max=103.93
+    lat_max=17.5080,
+    lng_min=101.7061,
+    lat_min=15.3520,
+    lng_max=103.9539
 )
 
 # SKN Center: ~17.16, 104.13
 SKN_BBOX = BoundingBox(
-    lat_max=19.32, 
-    lng_min=101.95, 
-    lat_min=15.00, 
+    lat_max=19.32,
+    lng_min=101.95,
+    lat_min=15.00,
     lng_max=106.35
 )
 
-# KKN 240km Center: ~16.43, 102.83
+# KKN 240km Center: 16.43, 102.83
+# latDelta = 240/111.32 = 2.1559°  lngDelta = 240/(111.32*cos(16.43°)) = 2.2477°
 KKN240_BBOX = BoundingBox(
-    lat_max=18.59, 
-    lng_min=100.67, 
-    lat_min=14.27, 
-    lng_max=104.99
+    lat_max=18.5859,
+    lng_min=100.5823,
+    lat_min=14.2741,
+    lng_max=105.0777
 )
 
 # Bounding Boxes for Nationwide TMD Stations (~240km radius, ~2.16 deg offset)
@@ -197,7 +200,7 @@ STATIONS = {
     "chn": StationConfig(
         code="chn",
         name="Chainat (240km) / ชัยนาท",
-        static_image_url="https://weather.tmd.go.th/chn/chn240_latest.gif",
+        static_image_url="https://weather.tmd.go.th/chn/chn240_latest.jpg",
         loop_page_url="https://weather.tmd.go.th/chn.php",
         loop_gif_url="https://weather.tmd.go.th/chn/chnloop.gif",
         bbox=CHN240_BBOX,
@@ -222,8 +225,8 @@ STATIONS = {
         loop_gif_url="",
         bbox=KKN_BBOX,
         projection_type="azimuthal",
-        center_lat=16.4322,
-        center_lng=102.8236,
+        center_lat=16.43,    # Android RadarStationRepository.kt
+        center_lng=102.83,   # Android RadarStationRepository.kt
         radius_km=120.0,
         static_crop_x=80,
         static_crop_y=40,
@@ -243,8 +246,8 @@ STATIONS = {
         loop_gif_url="https://weather.tmd.go.th/kkn/kknloop.gif",
         bbox=KKN240_BBOX,
         projection_type="azimuthal",
-        center_lat=16.4322,
-        center_lng=102.8236,
+        center_lat=16.43,    # Android RadarStationRepository.kt
+        center_lng=102.83,   # Android RadarStationRepository.kt
         radius_km=240.0,
         # Crop calibrated to exact radar center crosshair at (433, 391):
         # Crop X = 433 - 362 = 71, Crop Y = 391 - 362 = 29
@@ -258,6 +261,7 @@ STATIONS = {
         loop_crop_height=724,
         legend_bboxes=[(730, 100, 800, 750), (0, 740, 800, 800), (0, 0, 400, 60)]
     ),
+
     "skn240": StationConfig(
         code="skn240",
         name="Sakon Nakhon (240km)",
@@ -290,14 +294,14 @@ STATIONS = {
         center_lat=13.6860,
         center_lng=100.7486,
         radius_km=240.0,
-        static_crop_x=267,
-        static_crop_y=197,
-        static_crop_width=402,
-        static_crop_height=402,
-        loop_crop_x=267,
-        loop_crop_y=197,
-        loop_crop_width=402,
-        loop_crop_height=402
+        static_crop_x=72,
+        static_crop_y=2,
+        static_crop_width=792,
+        static_crop_height=792,
+        loop_crop_x=72,
+        loop_crop_y=2,
+        loop_crop_width=792,
+        loop_crop_height=792
     ),
     "ntp240": StationConfig(
         code="ntp240",

@@ -18,8 +18,8 @@ const mockDbStations = [
     code: "kkn120",
     name: "Khon Kaen (120km) / ขอนแก่น",
     static_image_url: "https://weather.tmd.go.th/kkn/kkn120_latest.gif",
-    center_lat: 16.4322,
-    center_lng: 102.8236,
+    center_lat: 16.43,
+    center_lng: 102.83,
     radius_km: 120,
     static_crop: { x: 80, y: 40, width: 720, height: 720 },
     is_active: true,
@@ -41,8 +41,8 @@ const mockStatusResponse = {
     {
       code: "kkn120",
       name: "Khon Kaen (120km)",
-      center_lat: 16.4322,
-      center_lng: 102.8236,
+      center_lat: 16.43,
+      center_lng: 102.83,
       radius_km: 120,
       status: "online",
       latency_minutes: 5.2,
@@ -66,7 +66,8 @@ const mockStatusResponse = {
 };
 
 beforeEach(() => {
-  global.fetch = jest.fn((url: string) => {
+  global.fetch = jest.fn((input: any) => {
+    const url = String(input);
     if (url.includes("/api/v1/admin/radar/stations")) {
       return Promise.resolve({
         ok: true,
