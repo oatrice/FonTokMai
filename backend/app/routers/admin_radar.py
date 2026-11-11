@@ -449,3 +449,19 @@ async def proxy_radar_image(code: str, db=Depends(get_async_db)):
             "X-Proxied-From": image_url,
         },
     )
+
+
+@router.post("/sync")
+async def sync_live_tmd_radar():
+    """
+    Trigger an immediate background/realtime sync of TMD radar frames for all active stations.
+    Updates the local and production radar cache with fresh TMD live images.
+    """
+    from app.scheduler_tasks import fetch_tmd_radar_routine
+    try:
+        await fetch_tmd_radar_routine()
+        return {"status": "ok", "message": "ซิงค์ข้อมูลเรดาร์ล่าสุดจาก TMD สำเร็จ"}
+    except Exception as e:
+        logger.error(f"Manual radar sync failed: {e}")
+        return {"status": "error", "message": str(e)}
+

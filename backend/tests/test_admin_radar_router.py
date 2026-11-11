@@ -109,3 +109,21 @@ async def test_save_and_list_stations_endpoints(client):
     stations = res_list.json()
     assert len(stations) >= 1
     assert stations[0]["code"] == "cmi240"
+
+
+@pytest.mark.asyncio
+async def test_admin_radar_sync_endpoint(client, monkeypatch):
+    called = []
+
+    async def mock_fetch_routine():
+        called.append(True)
+
+    monkeypatch.setattr("app.scheduler_tasks.fetch_tmd_radar_routine", mock_fetch_routine)
+
+    res = await client.post("/api/v1/admin/radar/sync")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "ok"
+    assert "ซิงค์" in data["message"]
+    assert len(called) == 1
+
