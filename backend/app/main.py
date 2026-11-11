@@ -44,6 +44,19 @@ SYSTEM_USAGE_EVENTS_SCHEMA_COLUMNS = (
     ("is_mock", "BOOLEAN DEFAULT FALSE NOT NULL"),
 )
 
+# FonMaYang #344: Calibration columns for radar station calibration web tool
+RADAR_STATIONS_SCHEMA_COLUMNS = (
+    ("quad_offset_lat", "FLOAT"),   # Rectangle overlay mode
+    ("quad_offset_lng", "FLOAT"),
+    ("quad_scale_lat",  "FLOAT"),
+    ("quad_scale_lng",  "FLOAT"),
+    ("az_offset_lat",   "FLOAT"),   # Azimuthal reprojection mode (separate from quad_*)
+    ("az_offset_lng",   "FLOAT"),
+    ("az_scale_lat",    "FLOAT"),
+    ("az_scale_lng",    "FLOAT"),
+)
+
+
 
 class SensitiveDataFilter(logging.Filter):
     def __init__(self):
@@ -161,6 +174,7 @@ def ensure_schema_migrations(connection):
         ("user_locations", USER_LOCATION_SCHEMA_COLUMNS),
         ("radar_latest_cache", RADAR_LATEST_CACHE_SCHEMA_COLUMNS),
         ("system_usage_events", SYSTEM_USAGE_EVENTS_SCHEMA_COLUMNS),
+        ("radar_stations", RADAR_STATIONS_SCHEMA_COLUMNS),
     ):
         if not inspector.has_table(table_name):
             continue

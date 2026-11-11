@@ -7,8 +7,8 @@ const mockStations: RadarStation[] = [
   {
     code: "kkn240",
     name: "Khon Kaen (240km)",
-    center_lat: 16.4322,
-    center_lng: 102.8236,
+    center_lat: 16.43,
+    center_lng: 102.83,
     radius_km: 240,
     status: "online",
     latency_minutes: 4.5,
@@ -69,7 +69,7 @@ describe("RadarCloudMap Component (Issue #188 & #270)", () => {
 
   it("registers hover on cloud cluster and displays historical trajectory vectors (Issue #188)", () => {
     render(<RadarCloudMap stations={mockStations} clusters={mockClusters} />);
-    
+
     // Find the cloud cluster element
     const clusterElem = screen.getByTestId("cloud-cluster-cluster-alpha");
     expect(clusterElem).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe("RadarCloudMap Component (Issue #188 & #270)", () => {
   it("handles station selection callback", () => {
     const onSelect = jest.fn();
     render(<RadarCloudMap stations={mockStations} clusters={mockClusters} onSelectStation={onSelect} />);
-    
+
     const stationMarker = screen.getByTestId("station-marker-kkn240");
     fireEvent.click(stationMarker);
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ code: "kkn240" }));

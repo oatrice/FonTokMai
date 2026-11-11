@@ -231,6 +231,45 @@
 
 เริ่ม implement ด้วย Agent Skills ทั้งหมดนี้ได้เลย จะทำ worktree เพื่อ parallel ด้วย sub-agent ด้วยก็ได้
 เช็คด้วยว่ามี AI Agent อื่นๆกำลังทำงานใน branch, worktree เดียวกันไหม ถ้ามีให้แยก worktree เสมอ
+
+---
+
+# testing & cicd
+[api-security-testing](slashCommand;api-security-testing) 
+[awt-e2e-testing](slashCommand;awt-e2e-testing) 
+[brooks-test](slashCommand;brooks-test) 
+[browser-testing-with-devtools](slashCommand;browser-testing-with-devtools) 
+[burp-suite-testing](slashCommand;burp-suite-testing) 
+[e2e-testing](slashCommand;e2e-testing) 
+[e2e-testing-patterns](slashCommand;e2e-testing-patterns) 
+[lambdatest-agent-skills](slashCommand;lambdatest-agent-skills) 
+[performance-testing-review-multi-agent-review](slashCommand;performance-testing-review-multi-agent-review) 
+[performance-testing-review-ai-review](slashCommand;performance-testing-review-ai-review) 
+[testing-qa](slashCommand;testing-qa) 
+[unit-testing-test-generate](slashCommand;unit-testing-test-generate) 
+[test-automator](slashCommand;test-automator) 
+[cicd-automation-workflow-automate](slashCommand;cicd-automation-workflow-automate) 
+[create-manual-verification](slashCommand;create-manual-verification) 
+[epic-branch-workflow](slashCommand;epic-branch-workflow) 
+
+[k6-load-testing](slashCommand;k6-load-testing) 
+[performance-profiling](slashCommand;performance-profiling) 
+[sql-injection-testing](slashCommand;sql-injection-testing) 
+[xss-html-injection](slashCommand;xss-html-injection) 
+[idor-testing](slashCommand;idor-testing) 
+[api-fuzzing-bug-bounty](slashCommand;api-fuzzing-bug-bounty) 
+[screen-reader-testing](slashCommand;screen-reader-testing) 
+[wcag-audit-patterns](slashCommand;wcag-audit-patterns) 
+[android_ui_verification](slashCommand;android_ui_verification) 
+[appium-skill](slashCommand;appium-skill) 
+[cypress-skill](slashCommand;cypress-skill) 
+[webdriverio-skill](slashCommand;webdriverio-skill) 
+[puppeteer-skill](slashCommand;puppeteer-skill) 
+[pypict-skill](slashCommand;pypict-skill) 
+
+ใช้ Agent Skills เหล่านี้ให้หมด เพื่อทำการทดสอบในทุกวิธี ทุกมิติ
+create/update/remove(deprecated, unused) test files ด้วย
+
 ---
 
 #code review
@@ -269,57 +308,20 @@
 
 ใช้ Agent Skills เหล่านี้ให้หมด เพื่อทำการ code review ในทุกวิธี ทุกมิติ
 ตั้งแต่ dev/staging/main branch to head commit
----
 
-# testing & cicd
-/api-security-testing
-/awt-e2e-testing
-/brooks-test
-/browser-testing-with-devtools
-/burp-suite-testing
-/e2e-testing
-/e2e-testing-patterns
-/lambdatest-agent-skills
-/performance-testing-review-multi-agent-review
-/performance-testing-review-ai-review
-/testing-qa
-/unit-testing-test-generate
-/test-automator
-/cicd-automation-workflow-automate
-/create-manual-verification
-/epic-branch-workflow
-
-/k6-load-testing
-/performance-profiling
-/sql-injection-testing
-/xss-html-injection
-/idor-testing
-/api-fuzzing-bug-bounty
-/screen-reader-testing
-/wcag-audit-patterns
-/android_ui_verification
-/appium-skill
-/cypress-skill
-/webdriverio-skill
-/puppeteer-skill
-/pypict-skill
-
-ใช้ Agent Skills เหล่านี้ให้หมด เพื่อทำการทดสอบในทุกวิธี ทุกมิติ
-create/update/remove(deprecated, unused) test files ด้วย
-
-มี Agent Skills ไหนบ้างที่ยังไม่ได้ใช้ตอนทำ code review, รวมถึงตอนที่ทำการทดสอบ
+มี Agent Skills ไหนบ้างที่ยังไม่ได้ใช้ตอนทำ testing & cicd
 ตั้งแต่ dev/staging/main branch to head commit
 ---
 
 Before create MR
-/create-issue-gate + /dos-verify-done-claims
-/git-pr-review + /pr-writer + /create-pr
-/pr-merge-champion
-/smart-git-automation
-/subtask-branch-integrator
-/epic-branch-workflow
-/gitlab-ci-patterns
-/doc-version-updater
+[create-issue-gate](slashCommand;create-issue-gate)  + [dos-verify-done-claims](slashCommand;dos-verify-done-claims) 
+[git-pr-review](slashCommand;git-pr-review)  + [pr-writer](slashCommand;pr-writer)  + [create-pr](slashCommand;create-pr) 
+[pr-merge-champion](slashCommand;pr-merge-champion) 
+[smart-git-automation](slashCommand;smart-git-automation) 
+[subtask-branch-integrator](slashCommand;subtask-branch-integrator) 
+[epic-branch-workflow](slashCommand;epic-branch-workflow) 
+[gitlab-ci-patterns](slashCommand;gitlab-ci-patterns) 
+[doc-version-updater](slashCommand;doc-version-updater) 
 
 [git-pr-review](slashCommand;git-pr-review) 
 เช็ค commit ตั้งแต่ staging to head ว่ามีการ์ด issues อะไรที่เกี่ยวข้องบ้าง ถ้ายังไม่มีก็สร้างใหม่ได้เลย แล้วแนบเข้าไปใน PR ด้วย
