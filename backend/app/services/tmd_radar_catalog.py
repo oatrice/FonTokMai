@@ -12,8 +12,8 @@ KNOWN_TMD_RADAR_PRESETS = [
         "static_image_url": "https://weather.tmd.go.th/kkn/kkn120_latest.gif",
         "loop_page_url": "https://weather.tmd.go.th/kknLoop.php",
         "loop_gif_url": "",
-        "center_lat": 16.4322,
-        "center_lng": 102.8236,
+        "center_lat": 16.43,
+        "center_lng": 102.83,
         "radius_km": 120.0,
         "lat_max": 17.53, "lng_min": 101.73, "lat_min": 15.33, "lng_max": 103.93,
         "static_crop_x": 80, "static_crop_y": 40, "static_crop_width": 720, "static_crop_height": 720,
@@ -25,8 +25,8 @@ KNOWN_TMD_RADAR_PRESETS = [
         "static_image_url": "https://weather.tmd.go.th/kkn/kkn240_latest.gif",
         "loop_page_url": "https://weather.tmd.go.th/kknLoop.php",
         "loop_gif_url": "https://weather.tmd.go.th/kkn/kknloop.gif",
-        "center_lat": 16.4322,
-        "center_lng": 102.8236,
+        "center_lat": 16.43,
+        "center_lng": 102.83,
         "radius_km": 240.0,
         "lat_max": 18.59, "lng_min": 100.67, "lat_min": 14.27, "lng_max": 104.99,
         "static_crop_x": 71, "static_crop_y": 29, "static_crop_width": 724, "static_crop_height": 724,
@@ -56,7 +56,7 @@ KNOWN_TMD_RADAR_PRESETS = [
         "radius_km": 240.0,
         "lat_max": 17.40, "lng_min": 102.71, "lat_min": 13.08, "lng_max": 107.03,
         "static_crop_x": 0, "static_crop_y": 0, "static_crop_width": 800, "static_crop_height": 800,
-        "loop_crop_x": 0, "loop_crop_y": 0, "loop_crop_width": 680, "loop_crop_height": 680
+        "loop_crop_x": 0, "loop_crop_y": 0, "loop_crop_width": 800, "loop_crop_height": 800
     },
     {
         "code": "svp240",
@@ -68,21 +68,21 @@ KNOWN_TMD_RADAR_PRESETS = [
         "center_lng": 100.7486,
         "radius_km": 240.0,
         "lat_max": 15.85, "lng_min": 98.58, "lat_min": 11.52, "lng_max": 102.91,
-        "static_crop_x": 0, "static_crop_y": 0, "static_crop_width": 800, "static_crop_height": 800,
-        "loop_crop_x": 0, "loop_crop_y": 0, "loop_crop_width": 680, "loop_crop_height": 680
+        "static_crop_x": 72, "static_crop_y": 2, "static_crop_width": 792, "static_crop_height": 792,
+        "loop_crop_x": 72, "loop_crop_y": 2, "loop_crop_width": 792, "loop_crop_height": 792
     },
     {
         "code": "chn",
         "name": "Chainat (240km) / ชัยนาท",
-        "static_image_url": "https://weather.tmd.go.th/chn/chn240_latest.gif",
+        "static_image_url": "https://weather.tmd.go.th/chn/chn240_latest.jpg",
         "loop_page_url": "https://weather.tmd.go.th/chn.php",
         "loop_gif_url": "https://weather.tmd.go.th/chn/chnloop.gif",
         "center_lat": 15.158238,
         "center_lng": 100.191207,
         "radius_km": 240.0,
-        "lat_max": 17.35, "lng_min": 97.88, "lat_min": 13.02, "lng_max": 102.36,
-        "static_crop_x": 0, "static_crop_y": 0, "static_crop_width": 800, "static_crop_height": 800,
-        "loop_crop_x": 0, "loop_crop_y": 0, "loop_crop_width": 680, "loop_crop_height": 680
+        "lat_max": 17.3142, "lng_min": 97.9575, "lat_min": 13.0023, "lng_max": 102.4249,
+        "static_crop_x": 72, "static_crop_y": 28, "static_crop_width": 728, "static_crop_height": 728,
+        "loop_crop_x": 72, "loop_crop_y": 28, "loop_crop_width": 728, "loop_crop_height": 728
     },
     {
         "code": "ryg",
@@ -94,8 +94,8 @@ KNOWN_TMD_RADAR_PRESETS = [
         "center_lng": 101.2817,
         "radius_km": 240.0,
         "lat_max": 14.84, "lng_min": 99.12, "lat_min": 10.52, "lng_max": 103.44,
-        "static_crop_x": 0, "static_crop_y": 0, "static_crop_width": 800, "static_crop_height": 800,
-        "loop_crop_x": 0, "loop_crop_y": 0, "loop_crop_width": 680, "loop_crop_height": 680
+        "static_crop_x": 72, "static_crop_y": 28, "static_crop_width": 728, "static_crop_height": 728,
+        "loop_crop_x": 72, "loop_crop_y": 28, "loop_crop_width": 728, "loop_crop_height": 728
     },
     {
         "code": "phs",

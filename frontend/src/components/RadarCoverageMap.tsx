@@ -5,11 +5,11 @@ import * as d3geo from "d3-geo";
 import thailandProvincesJson from "../data/thailand_provinces.json";
 import * as turf from "@turf/turf";
 import { GlassCard } from "./ui/GlassCard";
-import { 
-  Eye, 
-  MapPin, 
-  Layers, 
-  Activity, 
+import {
+  Eye,
+  MapPin,
+  Layers,
+  Activity,
   Compass,
   Maximize2,
   CheckCircle2,
@@ -122,8 +122,8 @@ export const DEFAULT_STATIONS: RadarStationCoverage[] = [
   { code: "tak", name: "ตาก (ดอยมูเซอ)", center_lat: 16.75, center_lng: 98.93, radius_km: 240, is_active: true, region: "north", status: "online" },
   { code: "cmi240", name: "เชียงใหม่", center_lat: 18.77, center_lng: 98.97, radius_km: 240, is_active: true, region: "north", status: "online" },
   { code: "phs240", name: "พิษณุโลก", center_lat: 16.7828, center_lng: 100.2786, radius_km: 240, is_active: true, region: "north", status: "online" },
-  { code: "kkn240", name: "ขอนแก่น (240k)", center_lat: 16.4322, center_lng: 102.8236, radius_km: 240, is_active: true, region: "northeast", status: "online" },
-  { code: "kkn120", name: "ขอนแก่น (120k)", center_lat: 16.4322, center_lng: 102.8236, radius_km: 120, is_active: true, region: "northeast", status: "online" },
+  { code: "kkn240", name: "ขอนแก่น (240k)", center_lat: 16.43, center_lng: 102.83, radius_km: 240, is_active: true, region: "northeast", status: "online" },
+  { code: "kkn120", name: "ขอนแก่น (120k)", center_lat: 16.43, center_lng: 102.83, radius_km: 120, is_active: true, region: "northeast", status: "online" },
   { code: "skn240", name: "สกลนคร", center_lat: 17.1607, center_lng: 104.1486, radius_km: 240, is_active: true, region: "northeast", status: "online" },
   { code: "ubn240", name: "อุบลราชธานี", center_lat: 15.25, center_lng: 104.88, radius_km: 240, is_active: true, region: "northeast", status: "online" },
   { code: "chn", name: "ชัยนาท", center_lat: 15.1582, center_lng: 100.1912, radius_km: 240, is_active: true, region: "central", status: "online" },
@@ -442,11 +442,10 @@ export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation 
             <button
               key={r.id}
               onClick={() => setSelectedRegion(r.id as "all" | "north" | "northeast" | "central" | "east" | "south")}
-              className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
-                selectedRegion === r.id
-                  ? "bg-cyan-600 text-white font-semibold shadow-md shadow-cyan-600/30"
-                  : "bg-slate-900/60 text-slate-300 hover:bg-slate-800 border border-white/5"
-              }`}
+              className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${selectedRegion === r.id
+                ? "bg-cyan-600 text-white font-semibold shadow-md shadow-cyan-600/30"
+                : "bg-slate-900/60 text-slate-300 hover:bg-slate-800 border border-white/5"
+                }`}
             >
               {r.label}
             </button>
@@ -467,11 +466,10 @@ export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation 
             <button
               key={st.id}
               onClick={() => setStatusFilter(st.id as "all" | "online" | "delayed" | "offline")}
-              className={`px-2.5 py-1 text-xs rounded-lg font-medium transition-all border ${
-                statusFilter === st.id
-                  ? "bg-sky-600 text-white font-semibold border-sky-500 shadow-md shadow-sky-600/30"
-                  : "bg-slate-900/60 text-slate-300 hover:bg-slate-800 border-white/5"
-              }`}
+              className={`px-2.5 py-1 text-xs rounded-lg font-medium transition-all border ${statusFilter === st.id
+                ? "bg-sky-600 text-white font-semibold border-sky-500 shadow-md shadow-sky-600/30"
+                : "bg-slate-900/60 text-slate-300 hover:bg-slate-800 border-white/5"
+                }`}
             >
               {st.label}
             </button>
@@ -482,11 +480,10 @@ export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation 
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowIntersectionMode(!showIntersectionMode)}
-            className={`flex items-center gap-1.5 px-3 py-1 text-xs rounded-lg border transition-all ${
-              showIntersectionMode 
-                ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300 font-semibold"
-                : "bg-slate-900/60 border-white/5 text-slate-400"
-            }`}
+            className={`flex items-center gap-1.5 px-3 py-1 text-xs rounded-lg border transition-all ${showIntersectionMode
+              ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300 font-semibold"
+              : "bg-slate-900/60 border-white/5 text-slate-400"
+              }`}
           >
             <Maximize2 className="h-3.5 w-3.5" />
             <span>ไฮไลต์จังหวัดที่ครอบคลุม</span>
@@ -494,11 +491,10 @@ export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation 
 
           <button
             onClick={() => setShowCoverageCircles(!showCoverageCircles)}
-            className={`flex items-center gap-1.5 px-3 py-1 text-xs rounded-lg border transition-all ${
-              showCoverageCircles 
-                ? "bg-cyan-500/20 border-cyan-500/40 text-cyan-300 font-semibold"
-                : "bg-slate-900/60 border-white/5 text-slate-400"
-            }`}
+            className={`flex items-center gap-1.5 px-3 py-1 text-xs rounded-lg border transition-all ${showCoverageCircles
+              ? "bg-cyan-500/20 border-cyan-500/40 text-cyan-300 font-semibold"
+              : "bg-slate-900/60 border-white/5 text-slate-400"
+              }`}
           >
             <Eye className="h-3.5 w-3.5" />
             <span>วงรัศมีเรดาร์</span>
@@ -516,11 +512,10 @@ export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation 
               <Compass className="h-3.5 w-3.5 text-cyan-400" />
               <span>N (ทิศเหนือ)</span>
             </div>
-            <span className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-all ${
-              zoomLevel > 1
-                ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/40"
-                : "bg-slate-900/80 text-slate-400 border-white/10"
-            }`}>
+            <span className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-all ${zoomLevel > 1
+              ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/40"
+              : "bg-slate-900/80 text-slate-400 border-white/10"
+              }`}>
               🔍 {zoomLevel.toFixed(1)}x
             </span>
           </div>
@@ -567,16 +562,15 @@ export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation 
             onMouseLeave={handleMouseUp}
             onDoubleClick={handleDoubleClick}
             onWheel={handleWheel}
-            className={`w-full h-auto max-h-[620px]  select-none transition-all duration-200 ease-out ${
-              isDragging ? "cursor-grabbing" : zoomLevel > 1 ? "cursor-grab" : "cursor-default"
-            }`}
+            className={`w-full h-auto max-h-[620px]  select-none transition-all duration-200 ease-out ${isDragging ? "cursor-grabbing" : zoomLevel > 1 ? "cursor-grab" : "cursor-default"
+              }`}
           >
             {/* Defs for Grid, Radar Pulse & Dynamic Coverage ClipPath */}
             <defs>
               <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
                 <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(255, 255, 255, 0.04)" strokeWidth="1" />
               </pattern>
-              
+
               <radialGradient id="radarPulse" cx="50%" cy="50%" r="50%">
                 <stop offset="0%" stopColor="rgba(34, 211, 238, 0.25)" />
                 <stop offset="70%" stopColor="rgba(14, 165, 233, 0.12)" />
@@ -792,11 +786,10 @@ export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation 
                   }}
                   onMouseEnter={() => setHoveredStationCode(st.code)}
                   onMouseLeave={() => setHoveredStationCode(null)}
-                  className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
-                    isSelected
-                      ? "bg-cyan-500/15 border-cyan-500/50 shadow-lg shadow-cyan-500/10"
-                      : "bg-slate-900/60 border-white/10 hover:border-white/20 hover:bg-slate-900/90"
-                  }`}
+                  className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${isSelected
+                    ? "bg-cyan-500/15 border-cyan-500/50 shadow-lg shadow-cyan-500/10"
+                    : "bg-slate-900/60 border-white/10 hover:border-white/20 hover:bg-slate-900/90"
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <div className={`p-2 rounded-lg ${statusStyle.bg} ${statusStyle.text}`}>
