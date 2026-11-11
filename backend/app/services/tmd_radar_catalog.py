@@ -167,13 +167,43 @@ KNOWN_TMD_RADAR_PRESETS = [
         "name": "Hat Yai (240km) / หาดใหญ่",
         "static_image_url": "https://weather.tmd.go.th/hyi/hyi240_latest.jpg",
         "loop_page_url": "https://weather.tmd.go.th/hyiloop.php",
-        "loop_gif_url": "https://weather.tmd.go.th/hyi/hyiloop.gif",
+        "loop_gif_url": "https://weather.tmd.go.th/hyi/hyiHQloop.gif",
         "center_lat": 6.9248,
         "center_lng": 100.4385,
         "radius_km": 240.0,
         "lat_max": 8.875, "lng_min": 98.475, "lat_min": 4.974, "lng_max": 102.402,
-        "projection_type": "linear",
-        "static_crop_x": 55, "static_crop_y": 34, "static_crop_width": 720, "static_crop_height": 720,
-        "loop_crop_x": 55, "loop_crop_y": 34, "loop_crop_width": 720, "loop_crop_height": 720
+        "projection_type": "azimuthal",
+        "static_crop_x": 36, "static_crop_y": 0, "static_crop_width": 761, "static_crop_height": 787,
+        "loop_crop_x": 200, "loop_crop_y": 0, "loop_crop_width": 1562, "loop_crop_height": 1584
+    },
+    {
+        "code": "cmi240",
+        "name": "Chiang Mai (240km) / เชียงใหม่",
+        # Note: Chiang Mai feed is offline; TMD has commented out cmi240 on weather.tmd.go.th/cmi240.php
+        "static_image_url": "https://weather.tmd.go.th/cmi/cmi240_latest.jpg",
+        "loop_page_url": "https://weather.tmd.go.th/cmiLoop.php",
+        "loop_gif_url": "https://weather.tmd.go.th/cmi/cmiloop.gif",
+        "center_lat": 18.77,
+        "center_lng": 98.97,
+        "radius_km": 240.0,
+        "lat_max": 20.93, "lng_min": 96.81, "lat_min": 16.61, "lng_max": 101.13,
+        "projection_type": "azimuthal",
+        "static_crop_x": 72, "static_crop_y": 28, "static_crop_width": 728, "static_crop_height": 728,
+        "loop_crop_x": 72, "loop_crop_y": 28, "loop_crop_width": 728, "loop_crop_height": 728,
+        "is_active": False
+    },
+    {
+        "code": "pkt240",
+        "name": "Phuket (240km) / ภูเก็ต",
+        "static_image_url": "https://weather.tmd.go.th/pkt/pkt240_latest.jpg",
+        "loop_page_url": "https://weather.tmd.go.th/pktLoop.php",
+        "loop_gif_url": "https://weather.tmd.go.th/pkt/pktloop.gif",
+        "center_lat": 7.88,
+        "center_lng": 98.32,
+        "radius_km": 240.0,
+        "lat_max": 10.04, "lng_min": 96.16, "lat_min": 5.72, "lng_max": 100.48,
+        "projection_type": "azimuthal",
+        "static_crop_x": 72, "static_crop_y": 28, "static_crop_width": 728, "static_crop_height": 728,
+        "loop_crop_x": 72, "loop_crop_y": 28, "loop_crop_width": 728, "loop_crop_height": 728
     }
 ]

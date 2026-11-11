@@ -82,5 +82,4 @@ scratch/
 .vercel
 .env*
 
-# Freebuff (local agent tool state)
 .freebuff/

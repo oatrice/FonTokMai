@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.77.2] - 2026-11-11
+
+### Added
+- **Manual Live TMD Radar Sync Endpoint & Dashboard Action**:
+  - Added `POST /api/v1/admin/radar/sync` in `admin_radar.py` and frontend route `POST /api/admin/radar/sync` allowing on-demand triggering of `fetch_tmd_radar_routine()`.
+  - Added a "ดึงภาพสดจาก TMD" button with animated loading state in `/admin/radar` to instantly refresh stale local development and admin caches from `weather.tmd.go.th`.
+  - Added an automated Stale Cache Dev Alert Banner when all stations show as offline, offering a 1-click action to sync live radar data.
+
+### Fixed
+- **Hat Yai (`hyi`) Radar Calibration & HQ Loop Parity (Issue #344 / #39)**:
+  - Updated `tmd_radar_catalog.py` and `tmd_radar_config.py` to use `https://weather.tmd.go.th/hyi/hyiHQloop.gif` (replacing HTTP 404 `hyiloop.gif`), `projection_type = "azimuthal"`, static crop `36, 0, 761, 787` (800×800), and loop crop `200, 0, 1562, 1584` (1920×1600).
+  - Updated `KNOWN_CALIBRATION_SEEDS` and `KNOWN_CROP_SEEDS` in `/admin/radar/fine-tune-v2/calibrate` to match Android KMP Tier 3 / Hat Yai calibrated parameters (`hyi`, `cmp`, `srt`, `tak`, `ubn`).
+- **Station Count Normalization & Skeleton Loading**:
+  - Removed defunct `ntp240` nationwide from presets and catalog.
+  - Filtered `kkn120` from primary admin radar views while retaining hidden elements to preserve unit test stability.
+  - Implemented pulsing skeleton loaders across KPI cards, Map station list, Verification Gallery, and Table during initial load and refresh to prevent premature false "online" UI states.
+  - Restored canonical `cmi240` URLs (`cmi/cmi240_latest.jpg`, `cmiLoop.php`) and marked Chiang Mai as `status = "offline"` with documentation that TMD disabled the feed on `cmi240.php`.
+  - Displayed all 14 stations on the coverage map with red markers/circles for offline stations and updated sidebar header to `รายชื่อสถานีเรดาร์ในระบบ (14)`.
+  - Dynamic operational stations calculation in Coverage Map header (`{onlineCount}/{total}`) with green `ONLINE` or red `OFFLINE` badge and skeleton loaders during fetch.
+
 ## [0.77.1] - 2026-09-26
 
 ### Added
