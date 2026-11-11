@@ -7,7 +7,7 @@ def test_nationwide_stations_present():
     """Ensure key regional TMD radar stations are configured across Thailand."""
     required_stations = [
         "kkn120", "kkn240", "skn240", # Northeast
-        "svp240", "ntp240", "chn",    # Central / Bangkok Metro / Chainat
+        "svp240", "chn",             # Central / Bangkok Metro / Chainat
         "cmi240", "phs240", "phs",     # North
         "ubn240",                     # East Northeast
         "srt", "pkt240"            # South

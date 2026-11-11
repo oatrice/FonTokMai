@@ -120,15 +120,14 @@ export const PROVINCE_MARKERS: ProvinceMarker[] = [
 export const DEFAULT_STATIONS: RadarStationCoverage[] = [
   { code: "cri", name: "เชียงราย", center_lat: 19.9609, center_lng: 99.8824, radius_km: 240, is_active: true, region: "north", status: "online" },
   { code: "tak", name: "ตาก (ดอยมูเซอ)", center_lat: 16.75, center_lng: 98.93, radius_km: 240, is_active: true, region: "north", status: "online" },
-  { code: "cmi240", name: "เชียงใหม่", center_lat: 18.77, center_lng: 98.97, radius_km: 240, is_active: true, region: "north", status: "online" },
+  // Note: Chiang Mai feed is offline; TMD has commented out cmi240 on weather.tmd.go.th/cmi240.php
+  { code: "cmi240", name: "เชียงใหม่", center_lat: 18.77, center_lng: 98.97, radius_km: 240, is_active: false, region: "north", status: "offline" },
   { code: "phs240", name: "พิษณุโลก", center_lat: 16.7828, center_lng: 100.2786, radius_km: 240, is_active: true, region: "north", status: "online" },
-  { code: "kkn240", name: "ขอนแก่น (240k)", center_lat: 16.43, center_lng: 102.83, radius_km: 240, is_active: true, region: "northeast", status: "online" },
-  { code: "kkn120", name: "ขอนแก่น (120k)", center_lat: 16.43, center_lng: 102.83, radius_km: 120, is_active: true, region: "northeast", status: "online" },
+  { code: "kkn240", name: "ขอนแก่น", center_lat: 16.43, center_lng: 102.83, radius_km: 240, is_active: true, region: "northeast", status: "online" },
   { code: "skn240", name: "สกลนคร", center_lat: 17.1607, center_lng: 104.1486, radius_km: 240, is_active: true, region: "northeast", status: "online" },
   { code: "ubn240", name: "อุบลราชธานี", center_lat: 15.25, center_lng: 104.88, radius_km: 240, is_active: true, region: "northeast", status: "online" },
   { code: "chn", name: "ชัยนาท", center_lat: 15.1582, center_lng: 100.1912, radius_km: 240, is_active: true, region: "central", status: "online" },
   { code: "svp240", name: "สุวรรณภูมิ (กรุงเทพฯ)", center_lat: 13.686, center_lng: 100.7486, radius_km: 240, is_active: true, region: "central", status: "online" },
-  { code: "ntp240", name: "นนทบุรี / ดอนเมือง", center_lat: 13.87, center_lng: 100.53, radius_km: 240, is_active: true, region: "central", status: "online" },
   { code: "ryg", name: "ระยอง", center_lat: 12.6814, center_lng: 101.2817, radius_km: 240, is_active: true, region: "east", status: "online" },
   { code: "cmp", name: "ชุมพร", center_lat: 10.4931, center_lng: 99.18, radius_km: 240, is_active: true, region: "south", status: "online" },
   { code: "srt", name: "สุราษฎร์ธานี", center_lat: 9.1333, center_lng: 99.3333, radius_km: 240, is_active: true, region: "south", status: "online" },
@@ -139,6 +138,7 @@ export const DEFAULT_STATIONS: RadarStationCoverage[] = [
 interface RadarCoverageMapProps {
   stations?: RadarStationCoverage[];
   onSelectStation?: (code: string) => void;
+  isLoading?: boolean;
 }
 
 type ProvincePath = { id: string; nameTh: string; nameEn: string; d: string };
@@ -146,7 +146,7 @@ type ProvincePath = { id: string; nameTh: string; nameEn: string; d: string };
 const svgWidth = 520;
 const svgHeight = 780;
 
-export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation }: RadarCoverageMapProps) {
+export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation, isLoading }: RadarCoverageMapProps) {
   const [selectedStationCode, setSelectedStationCode] = useState<string | null>(null);
   const [hoveredStationCode, setHoveredStationCode] = useState<string | null>(null);
   const [showCoverageCircles, setShowCoverageCircles] = useState(true);
@@ -272,7 +272,6 @@ export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation 
 
 
   const filteredStations = stations.filter(s => {
-    if (!s.is_active) return false;
     if (selectedRegion !== "all" && s.region !== selectedRegion) return false;
     if (statusFilter !== "all") {
       const stStatus = s.status || (s.is_active ? "online" : "offline");
@@ -325,6 +324,14 @@ export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation 
   const totalProvincesCount = rawGeoJson?.features.length || 77;
   const coveragePercent = Math.round((coveredCount / totalProvincesCount) * 100);
 
+  const onlineCount = useMemo(() => {
+    const hasStatus = stations.some(s => s.status !== undefined);
+    if (hasStatus) {
+      return stations.filter(s => s.status === "online").length;
+    }
+    return stations.filter(s => s.is_active).length;
+  }, [stations]);
+
   const latLngToSvg = (lat: number, lng: number) => {
     if (projection) {
       const coords = projection([lng, lat]);
@@ -365,6 +372,15 @@ export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation 
           bg: "bg-amber-500/10",
           text: "text-amber-400"
         };
+      case "loading":
+        return {
+          stroke: "#64748b",
+          fill: "#475569",
+          pulse: "rgba(100, 116, 139, 0.25)",
+          border: "border-slate-700/50",
+          bg: "bg-slate-800/60",
+          text: "text-slate-400"
+        };
       case "online":
       default:
         return {
@@ -403,9 +419,13 @@ export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation 
           <div className="flex items-center gap-2 bg-slate-900/80 px-3.5 py-2 rounded-xl border border-white/10">
             <div className="text-right">
               <div className="text-[10px] text-slate-400 uppercase tracking-wider">พื้นที่ครอบคลุม</div>
-              <div className="text-base font-extrabold text-cyan-400 font-mono">
-                {coveragePercent}% <span className="text-xs font-normal text-slate-400">({coveredCount}/{totalProvincesCount} จว.)</span>
-              </div>
+              {isLoading ? (
+                <div className="h-6 w-20 bg-slate-800 rounded animate-pulse my-0.5" />
+              ) : (
+                <div className="text-base font-extrabold text-cyan-400 font-mono">
+                  {coveragePercent}% <span className="text-xs font-normal text-slate-400">({coveredCount}/{totalProvincesCount} จว.)</span>
+                </div>
+              )}
             </div>
             <div className="h-7 w-7 rounded-full bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300 text-xs font-bold">
               🇹🇭
@@ -415,11 +435,24 @@ export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation 
           <div className="flex items-center gap-2 bg-slate-900/80 px-3.5 py-2 rounded-xl border border-white/10">
             <div className="text-right">
               <div className="text-[10px] text-slate-400 uppercase tracking-wider">สถานีพร้อมทำงาน</div>
-              <div className="text-base font-extrabold text-emerald-400 font-mono">
-                {stations.filter(s => s.is_active).length}/{stations.length}
-              </div>
+              {isLoading ? (
+                <div className="h-6 w-12 bg-slate-800 rounded animate-pulse my-0.5" />
+              ) : (
+                <div
+                  data-testid="operational-stations-count"
+                  className={`text-base font-extrabold font-mono ${onlineCount > 0 ? "text-emerald-400" : "text-rose-400"}`}
+                >
+                  {onlineCount}/{stations.length}
+                </div>
+              )}
             </div>
-            <GlassBadge variant="emerald" className="text-xs px-2 py-1">ONLINE</GlassBadge>
+            {isLoading ? (
+              <div className="h-5 w-14 bg-slate-800 rounded animate-pulse" />
+            ) : onlineCount === 0 ? (
+              <GlassBadge data-testid="operational-status-badge" variant="rose" className="text-xs px-2 py-1">OFFLINE</GlassBadge>
+            ) : (
+              <GlassBadge data-testid="operational-status-badge" variant="emerald" className="text-xs px-2 py-1">ONLINE</GlassBadge>
+            )}
           </div>
         </div>
       </div>
@@ -798,21 +831,27 @@ export function RadarCoverageMap({ stations = DEFAULT_STATIONS, onSelectStation 
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-semibold text-white">{st.name}</span>
-                        <span
-                          data-testid={`station-status-${st.code}`}
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${statusStyle.bg} ${statusStyle.text} border ${statusStyle.border}`}
-                        >
-                          {st.status ? st.status.toUpperCase() : "ONLINE"}
-                        </span>
+                        {isLoading || !st.status ? (
+                          <div className="h-4 w-14 bg-slate-800/80 rounded-full animate-pulse border border-slate-700/50" />
+                        ) : (
+                          <span
+                            data-testid={`station-status-${st.code}`}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${statusStyle.bg} ${statusStyle.text} border ${statusStyle.border}`}
+                          >
+                            {st.status.toUpperCase()}
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs text-slate-400 font-mono mt-0.5">
                         Code: <span className="text-cyan-300 font-bold">{st.code}</span> | Lat: {st.center_lat}, Lng: {st.center_lng}
                       </div>
-                      {st.latency_minutes !== undefined && (
+                      {isLoading ? (
+                        <div className="h-3 w-16 bg-slate-800/60 rounded animate-pulse mt-1" />
+                      ) : st.latency_minutes !== undefined ? (
                         <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
                           <Clock className="w-3 h-3" /> Latency: {st.latency_minutes}m
                         </div>
-                      )}
+                      ) : null}
                     </div>
                   </div>
 
