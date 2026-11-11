@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -eo pipefail
 # Script to create/update Google Cloud Scheduler jobs pointing to Cloud Run
 
 PROJECT_ID=${GCP_PROJECT:-"fonmayang"}
@@ -98,17 +98,35 @@ fi
 
 echo "Loading jobs from $CONFIG_FILE..."
 
-# Parse JSON using Python and execute setup_job for each entry
-python3 -c "
+# Ensure jq or python3 is available
+if ! command -v jq >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then
+  if command -v apk >/dev/null 2>&1; then
+    echo "Installing jq via apk..."
+    apk add --no-cache jq >/dev/null 2>&1 || true
+  elif command -v apt-get >/dev/null 2>&1; then
+    echo "Installing jq via apt-get..."
+    apt-get update -qq && apt-get install -y -qq jq >/dev/null 2>&1 || true
+  fi
+fi
+
+if command -v jq >/dev/null 2>&1; then
+  jq -c '.[]' "$CONFIG_FILE" | while read -r j; do
+    job_name=$(echo "$j" | jq -r '.job_name')
+    schedule=$(echo "$j" | jq -r '.schedule')
+    endpoint=$(echo "$j" | jq -r '.endpoint_path')
+    desc=$(echo "$j" | jq -r '.description // "⚠️ DO NOT EDIT - Managed by CI/CD setup_schedulers.sh"')
+    state=$(echo "$j" | jq -r '.state // "ACTIVE"')
+    setup_job "$job_name" "$schedule" "$endpoint" "$desc" "$state"
+  done
+elif command -v python3 >/dev/null 2>&1; then
+  python3 -c "
 import json, sys
 try:
     with open(sys.argv[1]) as f:
         jobs = json.load(f)
     for j in jobs:
-        # Pass description if it exists, otherwise pass a default
         desc = j.get('description', '⚠️ DO NOT EDIT - Managed by CI/CD setup_schedulers.sh')
         state = j.get('state', 'ACTIVE')
-        # Use single quotes for safe eval, but be careful with single quotes inside strings
         job_name = j['job_name']
         schedule = j['schedule']
         endpoint = j['endpoint_path']
@@ -118,4 +136,8 @@ except Exception as e:
 " "$CONFIG_FILE" | while read -r cmd; do
     eval "$cmd"
 done
+else
+  echo "❌ Error: Neither jq nor python3 is installed. Cannot parse $CONFIG_FILE." >&2
+  exit 1
+fi
 echo "✅ Cloud Scheduler configuration complete!"
