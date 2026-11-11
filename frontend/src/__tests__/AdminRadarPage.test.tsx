@@ -131,4 +131,21 @@ describe("Admin Radar Page (/admin/radar) Unified Interactive Experience", () =>
       expect(label?.trim().length).toBeGreaterThan(0);
     });
   });
+
+  it("renders live TMD sync button and triggers sync when clicked", async () => {
+    const { fireEvent } = await import("@testing-library/react");
+    render(<AdminRadarPage />);
+
+    const syncButton = await screen.findByRole("button", { name: /ดึงภาพสดจาก TMD/i });
+    expect(syncButton).toBeInTheDocument();
+
+    fireEvent.click(syncButton);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        "/api/admin/radar/sync",
+        expect.objectContaining({ method: "POST" })
+      );
+    });
+  });
 });

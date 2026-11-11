@@ -78,7 +78,6 @@ KKN240_BBOX = BoundingBox(
 
 # Bounding Boxes for Nationwide TMD Stations (~240km radius, ~2.16 deg offset)
 SVP240_BBOX = BoundingBox(lat_max=15.85, lng_min=98.59, lat_min=11.53, lng_max=102.91)
-NTP240_BBOX = BoundingBox(lat_max=16.03, lng_min=98.37, lat_min=11.71, lng_max=102.69)
 CMI240_BBOX = BoundingBox(lat_max=20.93, lng_min=96.81, lat_min=16.61, lng_max=101.13)
 PHS240_BBOX = BoundingBox(lat_max=18.94, lng_min=98.11, lat_min=14.62, lng_max=102.43)
 UBN240_BBOX = BoundingBox(lat_max=17.41, lng_min=102.72, lat_min=13.09, lng_max=107.04)
@@ -97,20 +96,20 @@ STATIONS = {
         name="Hat Yai (240km) / หาดใหญ่",
         static_image_url="https://weather.tmd.go.th/hyi/hyi240_latest.jpg",
         loop_page_url="https://weather.tmd.go.th/hyiloop.php",
-        loop_gif_url="https://weather.tmd.go.th/hyi/hyiloop.gif",
+        loop_gif_url="https://weather.tmd.go.th/hyi/hyiHQloop.gif",
         bbox=HYI240_BBOX,
-        projection_type="linear",
+        projection_type="azimuthal",
         center_lat=6.9248,
         center_lng=100.4385,
         radius_km=240.0,
-        static_crop_x=55,
-        static_crop_y=34,
-        static_crop_width=720,
-        static_crop_height=720,
-        loop_crop_x=55,
-        loop_crop_y=34,
-        loop_crop_width=720,
-        loop_crop_height=720,
+        static_crop_x=36,
+        static_crop_y=0,
+        static_crop_width=761,
+        static_crop_height=787,
+        loop_crop_x=200,
+        loop_crop_y=0,
+        loop_crop_width=1562,
+        loop_crop_height=1584,
     ),
     "srt": StationConfig(
         code="srt",
@@ -288,7 +287,7 @@ STATIONS = {
         name="Bangkok Suvarnabhumi (240km)",
         static_image_url="https://weather.tmd.go.th/svp/svp240_latest.jpg",
         loop_page_url="https://weather.tmd.go.th/svpLoop.php",
-        loop_gif_url="https://weather.tmd.go.th/svp/svp240_HQ_Loop.gif",
+        loop_gif_url="https://weather.tmd.go.th/svp/svploop.gif",
         bbox=SVP240_BBOX,
         projection_type="azimuthal",
         center_lat=13.6860,
@@ -303,26 +302,7 @@ STATIONS = {
         loop_crop_width=792,
         loop_crop_height=792
     ),
-    "ntp240": StationConfig(
-        code="ntp240",
-        name="Nonthaburi / Don Mueang (240km)",
-        static_image_url="https://weather.tmd.go.th/ntp/ntp240_latest.jpg",
-        loop_page_url="https://weather.tmd.go.th/ntpLoop.php",
-        loop_gif_url="https://weather.tmd.go.th/ntp/ntploop.gif",
-        bbox=NTP240_BBOX,
-        projection_type="azimuthal",
-        center_lat=13.87,
-        center_lng=100.53,
-        radius_km=240.0,
-        static_crop_x=72,
-        static_crop_y=28,
-        static_crop_width=728,
-        static_crop_height=728,
-        loop_crop_x=72,
-        loop_crop_y=28,
-        loop_crop_width=728,
-        loop_crop_height=728
-    ),
+    # Note: Chiang Mai feed is offline; TMD has commented out cmi240 on weather.tmd.go.th/cmi240.php
     "cmi240": StationConfig(
         code="cmi240",
         name="Chiang Mai (240km)",

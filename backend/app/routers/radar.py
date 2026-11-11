@@ -28,9 +28,13 @@ async def get_radar_stations():
             repo_sql = RadarStationRepository(session)
             db_models = await repo_sql.get_all_stations()
             active_map = {m.code: bool(m.is_active) for m in db_models}
+            if db_models:
+                stations_dict = {m.code: m for m in db_models}
+            else:
+                stations_dict = all_stations
 
         async with get_repo_context() as repo:
-            for code, station in all_stations.items():
+            for code, station in stations_dict.items():
                 last_updated = None
                 frames = []
                 cache = None
@@ -63,13 +67,16 @@ async def get_radar_stations():
                     last_updated = now
                     latency_min = 5.0
 
-                if not is_active:
+                # Note: TMD has disabled CMI radar feed (commented out on weather.tmd.go.th/cmi240.php)
+                if code == "cmi240":
+                    status = "offline"
+                elif not is_active:
                     status = "offline"
                 elif not frames and cache and latency_min > 60.0:
                     status = "offline"
                 elif not frames and not cache:
-                    status = "online"
-                    latency_min = 5.0
+                    status = "offline"
+                    latency_min = 999.0
                 elif latency_min <= 30:
                     status = "online"
                 elif latency_min <= 60:

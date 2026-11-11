@@ -142,11 +142,69 @@ const KNOWN_CALIBRATION_SEEDS: Record<string, Calibration> = {
     scale_lat: 1.102,
     scale_lng: 1.14,
   },
+  hyi: {
+    offset_lat: 0.0,
+    offset_lng: 0.0,
+    scale_lat: 1.097,
+    scale_lng: 1.114,
+  },
+  hyi240: {
+    offset_lat: 0.0,
+    offset_lng: 0.0,
+    scale_lat: 1.097,
+    scale_lng: 1.114,
+  },
+  cmp: {
+    offset_lat: 0.0,
+    offset_lng: 0.0,
+    scale_lat: 1.0,
+    scale_lng: 1.031,
+  },
+  cmp240: {
+    offset_lat: 0.0,
+    offset_lng: 0.0,
+    scale_lat: 1.0,
+    scale_lng: 1.031,
+  },
+  srt: {
+    offset_lat: 0.0,
+    offset_lng: 0.0,
+    scale_lat: 1.078,
+    scale_lng: 1.0,
+  },
+  srt240: {
+    offset_lat: 0.0,
+    offset_lng: 0.0,
+    scale_lat: 1.078,
+    scale_lng: 1.0,
+  },
+  tak: {
+    offset_lat: 0.0,
+    offset_lng: 0.002,
+    scale_lat: 1.0,
+    scale_lng: 1.04,
+  },
+  tak240: {
+    offset_lat: 0.0,
+    offset_lng: 0.002,
+    scale_lat: 1.0,
+    scale_lng: 1.04,
+  },
 };
 
 const KNOWN_CROP_SEEDS: Record<string, StationCrop> = {
   ryg: { x: 72, y: 28, width: 728, height: 728 },
   ryg240: { x: 72, y: 28, width: 728, height: 728 },
+  hyi: { x: 36, y: 0, width: 761, height: 787 },
+  hyi240: { x: 36, y: 0, width: 761, height: 787 },
+  cmp: { x: 31, y: 0, width: 769, height: 787 },
+  cmp240: { x: 31, y: 0, width: 769, height: 787 },
+  srt: { x: 73, y: 0, width: 727, height: 786 },
+  srt240: { x: 73, y: 0, width: 727, height: 786 },
+  tak: { x: 68, y: 0, width: 803, height: 797 },
+  tak240: { x: 68, y: 0, width: 803, height: 797 },
+  ubn: { x: 71, y: 0, width: 795, height: 797 },
+  ubn240: { x: 71, y: 0, width: 795, height: 797 },
 };
 
 const IDENTITY_CALIBRATION: Calibration = {

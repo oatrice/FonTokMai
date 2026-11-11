@@ -27,7 +27,6 @@ _BACKEND_TO_ANDROID_CODE: dict[str, str] = {
     "cmi240": "cmi240",
     "phs240": "phs240",
     "pkt240": "pkt240",
-    "ntp240": "ntp240",
 }
 
 
