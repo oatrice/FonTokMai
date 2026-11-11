@@ -38,11 +38,15 @@ cache:
     <b>Commit:</b> <code>${CI_COMMIT_SHORT_SHA}</code> — ${CI_COMMIT_TITLE}
     <b>Pipeline:</b> <a href=\"${CI_PIPELINE_URL}\">View Pipeline</a>"
 
-    curl -s -X POST "https://api.telegram.org/bot${CI_TELEGRAM_BOT_TOKEN}/sendMessage" \
-      -d chat_id="${TELEGRAM_CHAT_ID}" \
-      -d parse_mode="HTML" \
-      -d disable_web_page_preview="true" \
-      --data-urlencode "text=${MESSAGE}" || true
+    if command -v curl >/dev/null 2>&1; then
+      curl -s -X POST "https://api.telegram.org/bot${CI_TELEGRAM_BOT_TOKEN}/sendMessage" \
+        -d chat_id="${TELEGRAM_CHAT_ID}" \
+        -d parse_mode="HTML" \
+        -d disable_web_page_preview="true" \
+        --data-urlencode "text=${MESSAGE}" || true
+    elif command -v python3 >/dev/null 2>&1; then
+      python3 -c "import urllib.request, urllib.parse; data = urllib.parse.urlencode({'chat_id': '${TELEGRAM_CHAT_ID}', 'parse_mode': 'HTML', 'disable_web_page_preview': 'true', 'text': '''${MESSAGE}'''}).encode(); req = urllib.request.Request('https://api.telegram.org/bot${CI_TELEGRAM_BOT_TOKEN}/sendMessage', data=data); (lambda: urllib.request.urlopen(req, timeout=10))() if True else None" || true
+    fi
 
 # --- Shared Telegram Notification Template ---
 .telegram_notify:
@@ -62,11 +66,15 @@ cache:
       <b>Commit:</b> <code>${CI_COMMIT_SHORT_SHA}</code> — ${CI_COMMIT_TITLE}
       <b>Pipeline:</b> <a href=\"${CI_PIPELINE_URL}\">View Pipeline</a>"
 
-      curl -s -X POST "https://api.telegram.org/bot${CI_TELEGRAM_BOT_TOKEN}/sendMessage" \
-        -d chat_id="${TELEGRAM_CHAT_ID}" \
-        -d parse_mode="HTML" \
-        -d disable_web_page_preview="true" \
-        --data-urlencode "text=${MESSAGE}"
+      if command -v curl >/dev/null 2>&1; then
+        curl -s -X POST "https://api.telegram.org/bot${CI_TELEGRAM_BOT_TOKEN}/sendMessage" \
+          -d chat_id="${TELEGRAM_CHAT_ID}" \
+          -d parse_mode="HTML" \
+          -d disable_web_page_preview="true" \
+          --data-urlencode "text=${MESSAGE}" || true
+      elif command -v python3 >/dev/null 2>&1; then
+        python3 -c "import urllib.request, urllib.parse; data = urllib.parse.urlencode({'chat_id': '${TELEGRAM_CHAT_ID}', 'parse_mode': 'HTML', 'disable_web_page_preview': 'true', 'text': '''${MESSAGE}'''}).encode(); req = urllib.request.Request('https://api.telegram.org/bot${CI_TELEGRAM_BOT_TOKEN}/sendMessage', data=data); (lambda: urllib.request.urlopen(req, timeout=10))() if True else None" || true
+      fi
 
 check_docs_updated:
   stage: verify
@@ -184,17 +192,30 @@ deploy_cloud_run:
     - chmod +x deploy/deploy_cloudrun.sh
     - ./deploy/deploy_cloudrun.sh
     - |
-      CLOUD_RUN_URL=$(gcloud run services describe "$(grep '^CLOUD_RUN_SERVICE=' deploy/cloudrun.env | cut -d= -f2)" \
+      if [ "$CI_COMMIT_BRANCH" = "dev" ]; then
+        DEPLOYED_SERVICE="fontokmai-api-dev"
+      elif [ "$CI_COMMIT_BRANCH" = "staging" ]; then
+        DEPLOYED_SERVICE="fontokmai-api-staging"
+      else
+        DEPLOYED_SERVICE="fontokmai-api"
+      fi
+      CLOUD_RUN_REGION=$(grep '^CLOUD_RUN_REGION=' deploy/cloudrun.env | cut -d= -f2)
+      CLOUD_RUN_URL=$(gcloud run services describe "$DEPLOYED_SERVICE" \
         --platform managed \
-        --region "$(grep '^CLOUD_RUN_REGION=' deploy/cloudrun.env | cut -d= -f2)" \
+        --region "${CLOUD_RUN_REGION:-asia-southeast1}" \
         --format 'value(status.url)')
-    - echo "Updating Webhook to $CLOUD_RUN_URL/api/v1/telegram/webhook"
+      echo "✅ Successfully deployed $DEPLOYED_SERVICE to $CLOUD_RUN_URL"
     - |
-      curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
-        -d url="${CLOUD_RUN_URL}/api/v1/telegram/webhook"
-    - echo "Updating Cloud Scheduler Jobs..."
-    - chmod +x scripts/setup_schedulers.sh
-    - ./scripts/setup_schedulers.sh
+      if [ "$CI_COMMIT_BRANCH" = "main" ]; then
+        echo "Updating Production Telegram Webhook to $CLOUD_RUN_URL/api/v1/telegram/webhook"
+        curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
+          -d url="${CLOUD_RUN_URL}/api/v1/telegram/webhook"
+        echo "Updating Production Cloud Scheduler Jobs..."
+        chmod +x scripts/setup_schedulers.sh
+        CLOUD_RUN_SERVICE="$DEPLOYED_SERVICE" ./scripts/setup_schedulers.sh
+      else
+        echo "ℹ️ Skipping Production Webhook and Cloud Scheduler update on non-main branch ($CI_COMMIT_BRANCH)"
+      fi
   rules:
     # Auto deploy when backend files change
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "dev"
@@ -221,7 +242,6 @@ unit_tests:
       - .cache/pip
   before_script:
     - export PIP_CACHE_DIR="$CI_PROJECT_DIR/.cache/pip"
-    - apt-get update && apt-get install -y curl
     - *notify_start_script
     - cd backend
     - pip install --default-timeout=100 -r requirements.txt
@@ -265,12 +285,11 @@ test_e2e:
     paths:
       - frontend/.npm
   before_script:
-    - apt-get update && apt-get install -y curl
     - *notify_start_script
     - cd frontend
     - npm ci --cache .npm --prefer-offline
-    - npx playwright install --with-deps chromium
   script:
+    - npm run build
     - npm run test:e2e -- --reporter=html
   artifacts:
     when: always
@@ -294,7 +313,6 @@ test_security:
       - .cache/pip
   before_script:
     - export PIP_CACHE_DIR="$CI_PROJECT_DIR/.cache/pip"
-    - apt-get update && apt-get install -y curl
     - *notify_start_script
     - cd backend
     - pip install --default-timeout=100 -r requirements.txt
@@ -388,4 +406,35 @@ auto_git_tag:
       fi
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
+
+deploy_vercel:
+  stage: deploy
+  image: node:20-alpine
+  extends:
+    - .telegram_notify
+  before_script:
+    - apk add --no-cache curl bash
+    - *notify_start_script
+    - npm install -g vercel
+  script:
+    - cd frontend
+    - |
+      if [ -z "$VERCEL_TOKEN" ]; then
+        echo "⚠️ VERCEL_TOKEN variable is not set in GitLab CI/CD Variables. Skipping Vercel deployment."
+        exit 0
+      fi
+      if [ "$CI_COMMIT_BRANCH" = "main" ]; then
+        echo "🚀 Deploying Frontend to Vercel (Production)..."
+        vercel deploy --prod --token="$VERCEL_TOKEN" --yes
+      else
+        echo "🚀 Deploying Frontend to Vercel (Preview: $CI_COMMIT_BRANCH)..."
+        vercel deploy --token="$VERCEL_TOKEN" --yes
+      fi
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "dev"
+      changes:
+        - frontend/**/*
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "dev"
+      when: manual
+
 

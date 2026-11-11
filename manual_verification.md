@@ -1,127 +1,70 @@
-# Manual Verification Plan: GitHub Actions & GitLab CI Pipeline Parity
+# Manual Verification: CI Vercel Deployment, Cloud Scheduler Scoping & Duration Optimization
 
-- **Issue ID**: #341 (Closes #341)
-- **Target Branch**: `dev`
-- **Release Version**: `0.77.1`
-- **Updated Date**: 2026-09-26
-
----
-
-## 🎯 Verification Objectives
-Verify that the GitHub Actions workflows (`.github/workflows/main.yml`, `.github/workflows/cloudrun_config.yml`, and `.github/workflows/cleanup.yml`) provide 100% functional parity with the GitLab CI pipeline (`.gitlab-ci.yml`), including:
-1. Canonical deployment script execution (`backend/deploy/deploy_cloudrun.sh`) with NeonDB backend and all 14+ new environment variables.
-2. Missing verification and test gates (`check_docs_updated`, `test_security`).
-3. Manual pipeline execution triggers (`workflow_dispatch`).
-4. Automated release tagging on `main` (`auto_git_tag`).
-5. E2E Playwright HTML test report archiving and robust frontend test CI flags.
+## 📌 Overview
+This verification covers the CI/CD and infrastructural improvements implemented across the FonTokMai platform:
+1. **Cloud Scheduler & Telegram Webhook Scoping**: Restricting production webhook updates and Cloud Scheduler configuration strictly to `main` branch deployments, while resolving dynamic service names for `dev` and `staging`.
+2. **Vercel Dual Deployment**: Adding automated Vercel CLI deployment jobs in GitLab CI (`dev`, `staging`, `main`), with graceful skipping when `VERCEL_TOKEN` is unset.
+3. **CI Duration & Flakiness Optimizations**:
+   - Fixing unmocked `WeatherManager` in `test_line_integration.py` (`test_line_webhook_success_flow`), dropping test duration from 61.5s to 0.02s.
+   - Pre-building Next.js in `test_e2e` and configuring Playwright to start `next start` on CI, eliminating dev-server compilation delays and flaky navigation timeouts (#345).
+   - Switching Android `CI_RUNNER_TAG` back to `docker` (local runner) to resolve 8-10 minute bottleneck on GitLab SaaS.
 
 ---
 
-## 🔐 GitHub Repository Secrets & Variables Checklist
+## 🧪 Verification Scenarios
 
-To ensure GitHub Actions can execute and deploy smoothly, ensure the following Secrets and Variables are configured under **GitHub Repository Settings > Secrets and variables > Actions**:
+### Scenario 1: GitLab CI Configuration Validation
+- **Prerequisites**: `glab` CLI installed and authenticated.
+- **Step 1**: Run GitLab CI configuration linting:
+  ```bash
+  glab ci lint
+  ```
+- **Expected Outcome**:
+  - `✓ CI/CD YAML is valid!`
+  - YAML parses without schema errors or syntax violations.
 
-### 1. Required Secrets (`Repository secrets`)
-| Secret Name | Description / Source |
-|---|---|
-| `GCP_SA_KEY` | Google Cloud Service Account JSON Key (Base64 or Raw JSON with Cloud Run Admin, Artifact Registry Admin, Compute Admin) |
-| `GCP_PROJECT_ID` | Google Cloud Project ID (e.g., `fonmayang`) |
-| `CI_TELEGRAM_BOT_TOKEN` | Telegram Bot Token for CI notifications |
-| `TELEGRAM_CHAT_ID` | Telegram Chat ID for CI notifications |
-| `TELEGRAM_BOT_TOKEN` | Production Telegram Bot Token |
-| `DEV_TELEGRAM_BOT_TOKEN` | Development/Staging Telegram Bot Token |
-| `DATABASE_URL` | NeonDB / PostgreSQL connection string |
-| `DATABASE_URL_DEV` | (Optional) Dedicated Development Database URL |
-| `DATABASE_URL_STAGING` | (Optional) Dedicated Staging Database URL |
-| `DATABASE_URL_PROD` | (Optional) Dedicated Production Database URL |
-| `CRON_SECRET` | Secret token for authorized Cloud Scheduler calls |
-| `RAINBOW_API_KEY` | Rainbow Weather API Key |
-| `TOMORROW_API_KEY` | Tomorrow.io API Key |
-| `XWEATHER_CLIENT_ID` | Xweather Client ID |
-| `XWEATHER_CLIENT_SECRET` | Xweather Client Secret |
-| `GEMINI_API_KEY` | Google Gemini API Key |
-| `OCR_SPACE_API_KEY` | OCR Space API Key |
-| `WORKER_SECRET` | Internal worker shared secret |
-| `INTERNAL_WEBHOOK_SECRET` | Internal EMSC / radar webhook secret |
-| `ADMIN_BYPASS_PASSWORD` | Administrator bypass password |
-| `GCP_BILLING_ACCOUNT_ID` | GCP Billing Account ID |
-| `GCP_BUDGET_DISPLAY_NAME` | GCP Budget display name |
-| `LINE_CHANNEL_ACCESS_TOKEN` | LINE Messaging API Channel Access Token |
-| `LINE_CHANNEL_SECRET` | LINE Messaging API Channel Secret |
-| `STRIPE_SECRET_KEY` | Stripe Secret API Key |
-| `STRIPE_WEBHOOK_SECRET` | Stripe Webhook Signing Secret |
-| `HASH_SALT` | Cryptographic salt for sensitive hashing |
-| `FIREBASE_STORAGE_BUCKET` | Cloud Storage bucket name |
+### Scenario 2: Test Duration Benchmark (`test_line_integration.py`)
+- **Prerequisites**: Python 3.11/3.14 virtualenv with backend requirements.
+- **Step 1**: Run `test_line_integration.py` with duration reporting:
+  ```bash
+  cd backend
+  pytest tests/test_line_integration.py --durations=5
+  ```
+- **Expected Outcome**:
+  - All 8 tests pass in < 2.0s (previously ~62.9s).
+  - `test_line_webhook_success_flow` completes in < 0.05s instead of hanging on external network timeouts.
 
-### 2. Configuration Variables (`Repository variables`)
-| Variable Name | Default Value | Description |
-|---|---|---|
-| `XWEATHER_ENABLED` | `false` | Enable or disable Xweather API queries |
-| `ALERT_COOLDOWN_MINUTES` | `30` | Minimum cooldown between proactive rain alerts |
-| `RAIN_TRIGGER_THRESHOLD_MM` | `0.5` | Rain threshold to trigger alerts |
-| `STORAGE_BACKEND` | `neondb` | Storage backend (ensured as `neondb` in deploy script) |
-| `GRPC_ENABLE_FORK_SUPPORT` | `1` | gRPC multi-threading / fork support |
-| `GCP_BILLING_BIGQUERY_DATASET` | `billing_export` | BigQuery dataset name for billing data |
-| `FORCE_GCP_REAL_DATA` | `false` | Force real BigQuery data on non-prod environments |
-| `USE_LOCAL_FIXTURES` | `false` | Use local radar fixtures |
+### Scenario 3: Next.js Production Build & Playwright E2E Suite
+- **Prerequisites**: Node.js 20+ with frontend dependencies installed.
+- **Step 1**: Run production build:
+  ```bash
+  cd frontend
+  npm run build
+  ```
+- **Step 2**: Run Playwright test suite in CI mode:
+  ```bash
+  CI=true npx playwright test e2e/home.spec.ts --project=chromium
+  CI=true npx playwright test e2e/admin-radar.spec.ts --project=chromium
+  ```
+- **Expected Outcome**:
+  - `npm run build` compiles in ~3-4s.
+  - Playwright starts `next start` on port 3005 in ~100ms.
+  - All 13 tests in `admin-radar.spec.ts` and 1 test in `home.spec.ts` pass without page navigation timeouts.
 
----
+### Scenario 4: Cloud Run & Scheduler Environment Scoping Verification
+- **Prerequisites**: Inspect `.gitlab-ci.yml` and `setup_schedulers.sh`.
+- **Step 1**: Verify `deploy_cloud_run` logic for non-main branches:
+  - When `$CI_COMMIT_BRANCH` is `dev` -> `DEPLOYED_SERVICE="fontokmai-api-dev"`
+  - When `$CI_COMMIT_BRANCH` is `staging` -> `DEPLOYED_SERVICE="fontokmai-api-staging"`
+  - When `$CI_COMMIT_BRANCH` is `main` -> `DEPLOYED_SERVICE="fontokmai-api"`
+- **Step 2**: Verify Telegram webhook and Cloud Scheduler execution guard:
+  - Branch `main` executes `curl .../setWebhook` and `./scripts/setup_schedulers.sh`.
+  - Branch `dev` or `staging` outputs `ℹ️ Skipping Production Webhook and Cloud Scheduler update on non-main branch` without modifying production services.
 
-## 🧪 Step-by-Step Verification Scenarios
-
-### Scenario 1: Syntax & Environment Sync Verification (Local)
-1. **Step 1: Validate YAML Workflow Syntax**
-   ```bash
-   python3 -c "import yaml; yaml.safe_load(open('.github/workflows/main.yml')); yaml.safe_load(open('.github/workflows/cloudrun_config.yml')); yaml.safe_load(open('.github/workflows/cleanup.yml')); print('✅ All YAML files are syntactically valid!')"
-   ```
-   - **Expected Outcome:**
-     - Exit Code: `0`
-     - Output: `✅ All YAML files are syntactically valid!`
-
-2. **Step 2: Run Deployment Environment Synchronization Test**
-   ```bash
-   pytest backend/tests/test_deploy_env_sync.py -v
-   ```
-   - **Expected Outcome:**
-     - 1 passed in < 0.1s. Confirms `backend/deploy/deploy_cloudrun.sh` contains all variables required by `.env.example`.
-
-3. **Step 3: Run Security & Radar Regression Test Suite**
-   ```bash
-   pytest backend/tests/test_radar_security.py backend/tests/test_radar_router_fixes.py backend/tests/test_performance_polygon.py -v --tb=short
-   ```
-   - **Expected Outcome:**
-     - 31 passed in ~3s. Verifies the exact suite executed by the new `test_security` job.
-
----
-
-### Scenario 2: Documentation & Version Sync Gate Verification (`check_docs_updated`)
-1. **Step 1: Inspect PR Check Logic**
-   - When a Pull Request is opened targeting `staging` or `main`:
-     - Checks if `CHANGELOG.md` is modified in the PR diff.
-     - Checks if `VERSION` is modified in the PR diff.
-     - Checks if `backend/VERSION` is updated if `backend/` files changed.
-     - Checks if `frontend/package.json` version matches if `frontend/` files changed.
-   - **Expected Outcome:**
-     - If all files are present: Job passes with `🎉 All required documentation files are updated and synchronized with the latest code changes!`.
-     - If any required file is missing: Job fails with exit code `1` and descriptive error message.
-
----
-
-### Scenario 3: Cloud Run Deployment Parity Verification (`deploy_cloud_run`)
-1. **Step 1: Validate Deployment Command Invocations**
-   - The job no longer calls `gcloud run deploy fontokmai-api ...` directly with hardcoded inline parameters.
-   - Instead, it delegates to `./deploy/deploy_cloudrun.sh`, which:
-     1. Automatically detects `ENVIRONMENT` (`development`, `staging`, `production`) and `CLOUD_RUN_SERVICE` (`fontokmai-api-dev`, `fontokmai-api-staging`, `fontokmai-api`) from `CI_COMMIT_BRANCH`.
-     2. Sets `min-instances: 1` and `--no-cpu-throttling` to prevent cold starts.
-     3. Copies `VERSION` to `backend/VERSION`.
-     4. Runs `scripts/cleanup_artifact_registry.sh` immediately after deployment to eliminate stale container images.
-     5. Updates the Telegram webhook URL and Cloud Scheduler jobs on `main`.
-
----
-
-### Scenario 4: Automated Tagging Verification (`auto_git_tag`)
-1. **Step 1: Tagging on `main` Branch Push**
-   - When code is pushed/merged into `main`:
-     - Reads `VERSION` (e.g. `0.77.1`).
-     - Checks if git tag `v0.77.1` exists.
-     - If not, automatically creates `v0.77.1` with message `Release v0.77.1` and pushes it to GitHub.
+### Scenario 5: Vercel CLI Token Presence & Deployment Guard
+- **Prerequisites**: Inspect `deploy_vercel` job in `.gitlab-ci.yml`.
+- **Step 1**: Verify behavior when `VERCEL_TOKEN` is unset:
+  - Job logs `⚠️ VERCEL_TOKEN variable is not set in GitLab CI/CD Variables. Skipping Vercel deployment.` and exits with code 0 (non-blocking).
+- **Step 2**: Verify behavior when `VERCEL_TOKEN` is set:
+  - Pushes to `main` trigger `vercel deploy --prod --token="$VERCEL_TOKEN" --yes`.
+  - Pushes to `staging`/`dev` trigger `vercel deploy --token="$VERCEL_TOKEN" --yes`.
