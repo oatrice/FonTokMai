@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Fixed unmocked `WeatherManager` in `test_line_integration.py` (`test_line_webhook_success_flow`), dropping test duration from ~61.5s to ~0.02s.
   - Configured Next.js production build (`npm run build`) in `test_e2e` and optimized Playwright to start `next start` on CI, eliminating dev-server compilation delays and resolving flaky navigation timeouts (#345).
 
+### Fixed
+- **Cloud Scheduler CI Alpine Execution**:
+  - Added `jq` JSON parsing and auto-installation (`apk add --no-cache jq`) in `backend/scripts/setup_schedulers.sh` with `set -eo pipefail`, fixing silent failure on Alpine Linux CI container (`google/cloud-sdk:alpine`).
+
 ## [0.77.2] - 2026-11-11
 
 ### Added
