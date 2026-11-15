@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Dynamic Weather Mock State & Prediction Testing**:
+  - Added `mock_state` query parameter to `GET /api/v1/weather/predict` and `MOCK_WEATHER_STATE` environment variable fallback in `RainbowService` for testing client rain alerts without relying on live radar.
+  - Added REST endpoint `POST /api/v1/weather/mock` to set runtime dynamic mock state (`rain`, `cloudy`, `clear`, `reset`).
+  - Added Telegram devmock command `/devmock api <state>` to toggle runtime API mock state dynamically from Telegram chat.
 - **Vercel Dual Deployment in GitLab CI**:
   - Added `deploy_vercel` job in `.gitlab-ci.yml` supporting Vercel CLI deployments for `dev`, `staging`, and `main` (`--prod`).
   - Configured project-level variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` with automatic token checking.

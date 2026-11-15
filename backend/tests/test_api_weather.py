@@ -39,6 +39,53 @@ def test_predict_weather_missing_params():
     response = client.get("/api/v1/weather/predict?lat=17.1664")
     assert response.status_code == 422
 
+def test_predict_weather_mock_state_query():
+    if not client:
+        pytest.fail("FastAPI app is not implemented yet")
+
+    response = client.get("/api/v1/weather/predict?lat=17.1664&lng=104.1486&mock_state=rain")
+    assert response.status_code == 200
+    data = response.json()
+    assert "predictions" in data
+    assert len(data["predictions"]) == 3
+    assert data["predictions"][1]["rain"] == 15.0
+
+@patch.dict('os.environ', {'MOCK_WEATHER_STATE': 'heavy'})
+def test_predict_weather_mock_state_env():
+    if not client:
+        pytest.fail("FastAPI app is not implemented yet")
+
+    response = client.get("/api/v1/weather/predict?lat=17.1664&lng=104.1486")
+    assert response.status_code == 200
+    data = response.json()
+    assert "predictions" in data
+    assert len(data["predictions"]) == 3
+    assert data["predictions"][1]["rain"] == 15.0
+
+def test_predict_weather_runtime_dynamic_mock():
+    if not client:
+        pytest.fail("FastAPI app is not implemented yet")
+
+    # 1. Turn on mock via POST /mock
+    res_set = client.post("/api/v1/weather/mock?state=rain")
+    assert res_set.status_code == 200
+    assert res_set.json()["weather_mock_state"] == "rain"
+
+    # Check status
+    res_status = client.get("/api/v1/weather/mock")
+    assert res_status.status_code == 200
+    assert res_status.json()["runtime_mock_state"] == "rain"
+
+    # Predict should return rain without query param
+    res_predict = client.get("/api/v1/weather/predict?lat=17.1664&lng=104.1486")
+    assert res_predict.status_code == 200
+    assert res_predict.json()["predictions"][1]["rain"] == 15.0
+
+    # 2. Turn off mock via POST /mock?state=off
+    res_off = client.post("/api/v1/weather/mock?state=off")
+    assert res_off.status_code == 200
+    assert res_off.json()["weather_mock_state"] is None
+
 @patch.dict('os.environ', {'XWEATHER_ENABLED': 'true', 'XWEATHER_CLIENT_ID': 'test', 'XWEATHER_CLIENT_SECRET': 'test'})
 def test_compare_weather_apis_e2e():
     """
