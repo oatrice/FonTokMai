@@ -1,51 +1,59 @@
-# Manual Verification: Cloud Scheduler CI Alpine Execution & JSON Parser Fix
+# Manual Verification: Dynamic Runtime Mock Weather State & Predict Query Param
 
 ## 📌 Overview
-This verification covers the resolution of the silent failure in `backend/scripts/setup_schedulers.sh` when executed in Alpine Linux container environments (`google/cloud-sdk:alpine`) during GitLab CI deployment.
+This verification covers the runtime dynamic mock state feature in FonMaYang backend, which enables testing client rain prediction, alerts, and WorkManager/BGAppRefreshTask without waiting for actual rain.
 
 ---
 
-## 🔍 Root Cause Analysis
-- **Missing Dependencies**: `google/cloud-sdk:alpine` runs Alpine Linux which lacks `python3` and `jq` by default.
-- **Silent Pipe Failure**: `python3 -c ... | while read ...` exited with code 127 from python3, but because `pipefail` was not enabled, the pipeline returned code 0 and printed a false "Success" message while creating 0 scheduler jobs.
-- **Resolution**:
-  1. Added `set -eo pipefail`.
-  2. Implemented `jq` JSON parsing with auto-installation via `apk add --no-cache jq` (or `apt-get` for Debian).
-  3. Preserved `python3` fallback.
-  4. Explicit error exit when neither parser is available.
+## 🔍 Changes Summary
+1. `GET /api/v1/weather/predict`:
+   - Supports `?mock_state=rain|cloudy|clear|reset`.
+   - Reads `RainbowService._mock_state` or `MOCK_WEATHER_STATE` env variable.
+   - When set to `rain`, returns synthetic rain points (15m, 30m, 45m with mm/h > 0) to trigger alert evaluation in Android/iOS clients.
+2. `POST /api/v1/weather/mock`:
+   - Accepts JSON `{"state": "rain"|"cloudy"|"clear"|"reset"}` to update the runtime mock state dynamically.
+3. Telegram Devmock:
+   - Command `/devmock api <state>` to toggle the API mock state on the fly.
+4. Test Guard:
+   - Added `conftest.py` guard for Python 3.14 Proto metaclass import compatibility.
 
 ---
 
 ## 🧪 Verification Scenarios
 
-### Scenario 1: Local / Alpine Container Syntax & Execution Verification
+### Scenario 1: Automated Unit & Integration Tests (pytest)
 - **Command**:
   ```bash
-  docker run --rm -v "$(pwd)/backend:/backend" -w /backend google/cloud-sdk:alpine sh -c "
-    bash -n scripts/setup_schedulers.sh
-  "
+  uv run pytest backend/tests/test_api_weather.py backend/tests/test_devmock.py
   ```
 - **Expected Outcome**:
-  - Script passes syntax checks without error.
+  - All 12 tests pass successfully with 0 errors.
 
-### Scenario 2: Alpine Container JSON Parsing
+### Scenario 2: REST API Query Param Test (`mock_state=rain`)
 - **Command**:
   ```bash
-  docker run --rm -v "$(pwd)/backend:/backend" -w /backend google/cloud-sdk:alpine sh -c "
-    CONFIG_FILE='./config/schedulers.json'
-    if ! command -v jq >/dev/null 2>&1; then apk add --no-cache jq >/dev/null 2>&1; fi
-    jq -c '.[]' \"\$CONFIG_FILE\" | while read -r j; do
-      echo \"Parsed: \$(echo \"\$j\" | jq -r '.job_name')\"
-    done
-  "
+  curl -s "http://localhost:8000/api/v1/weather/predict?lat=13.75&lng=100.50&mock_state=rain" | jq .
   ```
 - **Expected Outcome**:
-  - All 5 jobs (`fonmayang-disasters-freq`, `fonmayang-fetch-radar`, `fonmayang-check-rain`, `fonmayang-disasters-infreq`, `fonmayang-sync-burn-rate`) are parsed cleanly.
+  - Response contains synthetic prediction points with `rain_mm` > 0 and `source: "rainbow_mock_rain"`.
 
-### Scenario 3: Live GCP Verification
+### Scenario 3: Runtime Dynamic Mock State Switching
 - **Command**:
   ```bash
-  gcloud scheduler jobs list --location=asia-southeast1 --project=fonmayang
+  # 1. Set mock to rain
+  curl -s -X POST "http://localhost:8000/api/v1/weather/mock" \
+    -H "Content-Type: application/json" \
+    -d '{"state": "rain"}' | jq .
+
+  # 2. Query normal predict without query param
+  curl -s "http://localhost:8000/api/v1/weather/predict?lat=13.75&lng=100.50" | jq .
+
+  # 3. Reset mock state
+  curl -s -X POST "http://localhost:8000/api/v1/weather/mock" \
+    -H "Content-Type: application/json" \
+    -d '{"state": "reset"}' | jq .
   ```
 - **Expected Outcome**:
-  - All 5 Cloud Scheduler jobs are created, displaying their expected schedule, HTTP target, and initial state (`ENABLED` / `PAUSED`).
+  - Step 1 returns `{"status": "ok", "mock_state": "rain"}`.
+  - Step 2 returns mock rain predictions automatically.
+  - Step 3 returns `{"status": "ok", "mock_state": null}`.

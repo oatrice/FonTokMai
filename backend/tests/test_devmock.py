@@ -100,7 +100,8 @@ async def test_rainbow_service_mock_state():
     rain_res = await svc.predict_rain_by_location(13.0, 100.0, mock_state="rain")
     assert rain_res["intensity"] == "หนัก (Heavy)"
     assert rain_res["duration_minutes"] == 60
-    assert rain_res["predictions"][0]["rain"] > 0
+    assert rain_res["max_rain"] > 0
+    assert any(p["rain"] > 0 for p in rain_res["predictions"])
     
     # Clear mock
     clear_res = await svc.predict_rain_by_location(13.0, 100.0, mock_state="clear")
