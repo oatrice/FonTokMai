@@ -480,6 +480,43 @@ class FirestoreLocationRepository(LocationRepository):
         }
         await doc_ref.set(data, merge=True)
 
+    async def get_radar_frames(self, station_code: str) -> List[dict]:
+        doc_ref = self.db.collection('radar_latest_cache').document(station_code)
+        doc = await doc_ref.get()
+        if doc.exists:
+            cache = doc.to_dict()
+            frames = cache.get("frames", [])
+            res = []
+            for idx, f in enumerate(frames):
+                f_idx = f.get("index", idx)
+                f_url = f.get("url", "")
+                ts = f.get("timestamp")
+                ts_utc = f.get("timestamp_utc")
+                if not ts_utc and ts:
+                    dt = datetime.fromtimestamp(float(ts), tz=timezone.utc)
+                    ts_utc = dt.isoformat()
+                epoch_ms = f.get("epoch_millis")
+                if epoch_ms is None and ts:
+                    epoch_ms = int(float(ts) * 1000)
+                is_v = f.get("is_verified", True if ts else False)
+                res.append({
+                    "index": f_idx,
+                    "url": f_url,
+                    "timestamp_utc": ts_utc,
+                    "epoch_millis": epoch_ms,
+                    "is_verified": is_v
+                })
+            return res
+        return []
+
+    async def persist_radar_frames(self, station_code: str, frames: list) -> None:
+        from google.cloud import firestore
+        doc_ref = self.db.collection('radar_latest_cache').document(station_code)
+        await doc_ref.set({
+            "frames": frames,
+            "updated_at": firestore.SERVER_TIMESTAMP
+        }, merge=True)
+
     async def get_system_settings(self) -> dict:
         doc_ref = self.db.collection('system_settings').document('tmd_radar')
         doc = await doc_ref.get()

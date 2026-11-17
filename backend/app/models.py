@@ -170,6 +170,25 @@ class RadarLatestCache(Base):
     last_gif_fallback_time = Column(Float, default=0.0, nullable=False)
     source = Column(String, default="api")
 
+class RadarFrame(Base):
+    """
+    Stores individual verified radar frames with OCR timestamps for analytical lookback and client API.
+    """
+    __tablename__ = "radar_frames"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    station_code = Column(String(32), index=True, nullable=False)
+    frame_idx = Column(Integer, nullable=False)
+    url = Column(Text, nullable=False)
+    ocr_timestamp_utc = Column(DateTime, nullable=True)
+    epoch_millis = Column(BigInteger, nullable=True)
+    is_verified = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, nullable=False)
+
+    __table_args__ = (
+        Index("ix_radar_frames_station_idx", "station_code", "frame_idx"),
+    )
+
 class RadarStationModel(Base):
     __tablename__ = "radar_stations"
 
