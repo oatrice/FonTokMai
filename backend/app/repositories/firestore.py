@@ -480,6 +480,43 @@ class FirestoreLocationRepository(LocationRepository):
         }
         await doc_ref.set(data, merge=True)
 
+    async def get_radar_frames(self, station_code: str) -> List[dict]:
+        doc_ref = self.db.collection('radar_latest_cache').document(station_code)
+        doc = await doc_ref.get()
+        if doc.exists:
+            cache = doc.to_dict()
+            frames = cache.get("frames", [])
+            res = []
+            for idx, f in enumerate(frames):
+                f_idx = f.get("index", idx)
+                f_url = f.get("url", "")
+                ts = f.get("timestamp")
+                ts_utc = f.get("timestamp_utc")
+                if not ts_utc and ts:
+                    dt = datetime.fromtimestamp(float(ts), tz=timezone.utc)
+                    ts_utc = dt.isoformat()
+                epoch_ms = f.get("epoch_millis")
+                if epoch_ms is None and ts:
+                    epoch_ms = int(float(ts) * 1000)
+                is_v = f.get("is_verified", True if ts else False)
+                res.append({
+                    "index": f_idx,
+                    "url": f_url,
+                    "timestamp_utc": ts_utc,
+                    "epoch_millis": epoch_ms,
+                    "is_verified": is_v
+                })
+            return res
+        return []
+
+    async def persist_radar_frames(self, station_code: str, frames: list) -> None:
+        from google.cloud import firestore
+        doc_ref = self.db.collection('radar_latest_cache').document(station_code)
+        await doc_ref.set({
+            "frames": frames,
+            "updated_at": firestore.SERVER_TIMESTAMP
+        }, merge=True)
+
     async def get_system_settings(self) -> dict:
         doc_ref = self.db.collection('system_settings').document('tmd_radar')
         doc = await doc_ref.get()
@@ -614,3 +651,51 @@ class FirestoreLocationRepository(LocationRepository):
                     "locked_target_cy": locked_target_cy
                 }
                 await doc_ref.update(update_data)
+
+    async def persist_health_record(
+        self,
+        station_code: str,
+        polled_at: datetime,
+        latency_minutes: Optional[int],
+        status: str
+    ) -> None:
+        doc_ref = self.db.collection('radar_station_health').document()
+        await doc_ref.set({
+            "station_code": station_code,
+            "polled_at": polled_at if polled_at else datetime.now(timezone.utc),
+            "latency_minutes": latency_minutes,
+            "status": status
+        })
+
+    async def get_health_timeline(
+        self,
+        station_code: Optional[str] = None,
+        hours: int = 24
+    ) -> List[dict]:
+        from datetime import timedelta
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
+        query = self.db.collection('radar_station_health').where(filter=FieldFilter("polled_at", ">=", cutoff))
+        if station_code:
+            query = query.where(filter=FieldFilter("station_code", "==", station_code))
+        docs = []
+        async for doc in query.stream():
+            d_dict = doc.to_dict()
+            d_dict["_id"] = doc.id
+            docs.append(d_dict)
+        docs.sort(key=lambda x: x.get("polled_at", datetime.min.replace(tzinfo=timezone.utc)))
+        results = []
+        for d in docs:
+            p_at = d.get("polled_at")
+            if hasattr(p_at, "isoformat"):
+                p_str = p_at.isoformat()
+            else:
+                p_str = str(p_at) if p_at else None
+            results.append({
+                "id": d.get("_id"),
+                "station_code": d.get("station_code"),
+                "polled_at": p_str,
+                "latency_minutes": d.get("latency_minutes"),
+                "status": d.get("status")
+            })
+        return results

@@ -1,50 +1,31 @@
-# Walkthrough: Preserve Manually Paused Cloud Scheduler Job States on Deployment
+# Walkthrough — Radar Station Health Check & 24-Hour Uptime Timeline
 
-This Merge Request addresses Issue #350 by ensuring that CI/CD deployments (`setup_schedulers.sh`) do not forcefully unpause Google Cloud Scheduler jobs that were manually paused via the Google Cloud Console.
+- **Issue**: [#347](https://gitlab.com/oatricedev/FonMaYang/-/work_items/347)
+- **Branch**: `feat/347-radar-health-timeline`
+- **Target Branch**: `dev`
 
-Closes #350
+## 🔍 Context & Problem
+Currently, the `/admin/radar` dashboard only displays the instantaneous operational status (Online / Delayed / Offline) and latest frame latency for each radar station. When a station experiences intermittent outages, latency spikes, or temporary TMD feed drops, administrators cannot determine when the issue began, how long the station was degraded, or its overall 24-hour reliability percentage.
 
----
+## 🛠️ Changes Implemented
+1. **Database Schema & Models (`backend/app/models.py`)**:
+   - Added `RadarStationHealth` model mapping to `radar_station_health` table with composite index `ix_health_station_time` on `(station_code, polled_at)` storing polling time, latency in minutes, and operational status.
+2. **Repository Layer (`base.py`, `sqlite.py`, `firestore.py`)**:
+   - Implemented `persist_health_record(station_code, polled_at, latency_minutes, status)`
+   - Implemented `get_health_timeline(station_code=None, hours=24)`
+3. **Background Radar Fetch Hook (`backend/app/services/tmd_radar/cache.py`)**:
+   - Automatically records a `RadarStationHealth` record each time a station's radar feed is polled.
+4. **Health Timeline REST Endpoint (`backend/app/routers/admin_radar_health.py`)**:
+   - Implemented `GET /api/v1/admin/radar/health-timeline` dividing the rolling 24-hour window into 96 15-minute bucket slots per station and calculating uptime percentages.
+   - Connected router to `admin_radar.py`.
+5. **Admin Dashboard UI (`frontend/src/app/admin/radar/page.tsx` & Next.js API route)**:
+   - Added `/api/admin/radar/health-timeline` route handler.
+   - Added Section 1.5 Uptime Timeline card displaying color-coded 96-segment horizontal status bars (similar to GitHub / Datadog status monitors).
+6. **Unit Tests & Version Sync**:
+   - Added 5 unit tests in `backend/tests/test_radar_health_timeline.py` (100% pass).
+   - Bumped version to `0.77.5` across `VERSION`, `backend/VERSION`, `frontend/package.json`, and `README.md`.
+   - Updated `CHANGELOG.md`.
 
-## 1. Background & Root Cause (Issue #350)
-- During incident response, cost surges, or maintenance, on-call engineers manually pause Cloud Scheduler jobs (such as `fonmayang-check-rain` or `fonmayang-fetch-radar`) in GCP Console.
-- Previously, `backend/scripts/setup_schedulers.sh` defaulted omitted `state` in `schedulers.json` to `"ACTIVE"` and unconditionally ran:
-  ```bash
-  gcloud scheduler jobs resume $JOB_NAME --location=$LOCATION --project=$PROJECT_ID || true
-  ```
-- Any subsequent code deployment or CI run immediately reactivated the paused jobs without operator consent, undoing critical incident mitigations.
-
----
-
-## 2. Technical Implementation
-
-### A. Single-Query Live State Detection & Latency Optimization
-- In `backend/scripts/setup_schedulers.sh`, consolidated job existence checking and live state retrieval into a single `gcloud` command:
-  ```bash
-  LIVE_STATE=$(gcloud scheduler jobs describe "$JOB_NAME" \
-    --location="$LOCATION" \
-    --project="$PROJECT_ID" \
-    --format="value(state)" 2>/dev/null || true)
-  ```
-- Halves network roundtrips during CI/CD scheduler deployment.
-
-### B. Safe Precedence & State Parsing Logic
-- In `jq` and `python3` parsers, omitted state in `schedulers.json` now defaults to empty string `""` rather than `"ACTIVE"`.
-- If `LIVE_STATE` is `"PAUSED"`:
-  - If the job explicitly specifies `"force_resume": true` or `"state": "ACTIVE"`, `gcloud scheduler jobs resume` is invoked.
-  - Otherwise, logs `Job $JOB_NAME is currently PAUSED in GCP. Preserving paused state.` and skips `resume`.
-- Newly created jobs (empty `LIVE_STATE`) default to `ACTIVE` unless declared as `PAUSED`.
-
-### C. Guard Against Exit Code 1 on Already-Paused Jobs
-- Added safe error handling (`|| true`) to `gcloud scheduler jobs pause` to prevent CI pipeline crashes under `set -eo pipefail` when GCP returns `FAILED_PRECONDITION: Job is already paused`.
-
-### D. Offline / Subprocess Test Harness
-- Added `CONFIG_FILE` and `BASE_URL` environment overrides in `setup_schedulers.sh`.
-- Created comprehensive test suite in `backend/tests/test_setup_schedulers.py` using a `tmp_path` mock executable `gcloud` script in `PATH`, testing all 7 state combinations and parity between `jq` and `python3`.
-
----
-
-## 3. Verification & Testing Summary
-- **Syntax Check**: `bash -n backend/scripts/setup_schedulers.sh` passed cleanly.
-- **Unit & Mock Tests**: All 7 scenarios in `backend/tests/test_setup_schedulers.py` passed in 4.37s.
-- **Regression Tests**: `test_deploy_env_sync.py` and `test_scheduler.py` (19 passed) with zero failures.
+## 🧪 Verification
+- `pytest backend/tests/test_radar_health_timeline.py backend/tests/test_deploy_env_sync.py`: 6/6 passed.
+- All 47 radar tests in `backend/tests/test_radar_*.py`: 47/47 passed.

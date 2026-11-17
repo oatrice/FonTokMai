@@ -534,12 +534,59 @@ class TMDCacheMixin:
 
         frames = frames[:6]
         
+        enriched_frames = []
+        for i, f in enumerate(frames):
+            f_ts = f.get("timestamp")
+            f_ts_utc = None
+            f_epoch_ms = None
+            if f_ts:
+                try:
+                    f_dt = datetime.fromtimestamp(float(f_ts), tz=timezone.utc)
+                    f_ts_utc = f_dt.isoformat()
+                    f_epoch_ms = int(float(f_ts) * 1000)
+                except Exception:
+                    pass
+            enriched_frames.append({
+                "index": i,
+                "url": f.get("url"),
+                "timestamp": f_ts,
+                "timestamp_utc": f.get("timestamp_utc") or f_ts_utc,
+                "epoch_millis": f.get("epoch_millis") or f_epoch_ms,
+                "is_verified": f.get("is_verified", True if f_ts else False)
+            })
+        frames = enriched_frames
+
         async with get_repo_context() as repo:
             await repo.set_latest_radar_cache(
                 station_code=station,
                 frames=frames,
                 last_gif_fallback_time=last_gif_fallback_time
             )
+            try:
+                await repo.persist_radar_frames(
+                    station_code=station,
+                    frames=frames
+                )
+            except Exception as pe:
+                logger.warning(f"[{station}] Could not persist frames to radar_frames table: {pe}")
+
+            try:
+                now_utc = datetime.now(timezone.utc)
+                latency_min = None
+                if ts:
+                    try:
+                        latency_min = max(0, int((now_utc.timestamp() - float(ts)) / 60.0))
+                    except Exception:
+                        pass
+                status = "online" if (latency_min is not None and latency_min <= 30) else ("delayed" if (latency_min is not None and latency_min <= 60) else "offline")
+                await repo.persist_health_record(
+                    station_code=station,
+                    polled_at=now_utc,
+                    latency_minutes=latency_min,
+                    status=status
+                )
+            except Exception as he:
+                logger.warning(f"[{station}] Could not persist station health record: {he}")
         logger.info(f"Updated cache for {station} with {len(frames)} frames, latest ts {ts}")
 
         # Cleanup old frames
