@@ -54,9 +54,12 @@ async def handle_devmock_command(chat_id: int, command: str, username: str = "",
     if not await check_admin_access(chat_id):
         return
 
+    from app.core.dev_settings import get_dev_settings, update_dev_settings
+
     async with get_repo_context() as repo:
         if command == "/devmock rain":
             await repo.set_mock_state(chat_id, "rain")
+            update_dev_settings({"weather_mock_state": "rain"})
 
             # Reset cooldown สำหรับทุก location ของ user นี้ เพื่อให้ alert ยิงทันที
             locs = await repo.get_user_locations(chat_id)
@@ -71,6 +74,7 @@ async def handle_devmock_command(chat_id: int, command: str, username: str = "",
             
         elif command == "/devmock storm":
             await repo.set_mock_state(chat_id, "storm")
+            update_dev_settings({"weather_mock_state": "heavy"})
 
             # Reset cooldown สำหรับทุก location ของ user นี้ เพื่อให้ alert ยิงทันที
             locs = await repo.get_user_locations(chat_id)
@@ -85,6 +89,7 @@ async def handle_devmock_command(chat_id: int, command: str, username: str = "",
             
         elif command == "/devmock clear":
             await repo.set_mock_state(chat_id, "clear")
+            update_dev_settings({"weather_mock_state": "clear"})
             if message_id_to_edit: await telegram.edit_telegram_message(chat_id, message_id_to_edit, "🛠️ [DEV MOCK] เปิดใช้งานโหมดจำลองสถานการณ์: ☀️ ท้องฟ้าแจ่มใส\n⏳ กำลังตรวจสอบสภาพอากาศ...")
             else: await telegram.send_telegram_message(chat_id, "🛠️ [DEV MOCK] เปิดใช้งานโหมดจำลองสถานการณ์: ☀️ ท้องฟ้าแจ่มใส\n⏳ กำลังตรวจสอบสภาพอากาศ...")
             
@@ -211,6 +216,7 @@ async def handle_devmock_command(chat_id: int, command: str, username: str = "",
                 "<code>/devmock pixel lat,lng</code> — GPS → pixel (ทุก station)\n"
                 "<code>/devmock pixel px,py skn240</code> — pixel → GPS\n"
                 "<code>/devmock config</code> — ดู/ปรับ thresholds (cluster_min, min_dbz ฯลฯ)\n"
+                "<code>/devmock api [rain|clear|off]</code> — สั่ง mock API พยากรณ์ฝน (/predict สำหรับ Android/Web)\n"
                 "<code>/devmock flush_cache</code> — ล้าง in-memory cache (บังคับ GIF fallback)\n"
                 "<code>/devmock flush_all_cache</code> — ล้าง in-memory + Firestore (GIF fallback ทันที)\n"
                 "<code>/devmock cache_status</code> — ดูสถานะ cache ทุก layer"
@@ -220,10 +226,24 @@ async def handle_devmock_command(chat_id: int, command: str, username: str = "",
 
         elif command == "/devmock off":
             await repo.set_mock_state(chat_id, None)
+            update_dev_settings({"weather_mock_state": None})
             await telegram.send_telegram_message(chat_id, "🛠️ [DEV MOCK] ปิดใช้งานโหมดจำลองเรียบร้อยแล้ว\n⏳ กำลังส่งสถานะ All-Clear...")
             
             from app.scheduler_tasks import check_rain_and_alert
             await check_rain_and_alert()
+
+        elif command.startswith("/devmock api"):
+            parts = command.split()
+            substate = parts[2].lower() if len(parts) > 2 else "rain"
+            target_state = None if substate in ("off", "none", "disable", "real") else substate
+            update_dev_settings({"weather_mock_state": target_state})
+            await repo.set_global_dev_config(get_dev_settings().model_dump())
+            status_text = f"🌧️ <b>{target_state.upper()}</b>" if target_state else "☀️ <b>ปิดใช้งาน (OFF) - ใช้สภาพอากาศจริง</b>"
+            msg = f"🛠️ [DEV MOCK] API Weather Mock (/predict สำหรับ Android & Web):\n{status_text} ✅"
+            if message_id_to_edit:
+                await telegram.edit_telegram_message(chat_id, message_id_to_edit, msg, parse_mode="HTML")
+            else:
+                await telegram.send_telegram_message(chat_id, msg, parse_mode="HTML")
 
         elif command == "/devmock flush_cache":
             from app.services.tmd_radar.cache_manager import radar_cache

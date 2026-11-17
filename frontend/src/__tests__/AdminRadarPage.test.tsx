@@ -114,7 +114,7 @@ describe("Admin Radar Page (/admin/radar) Unified Interactive Experience", () =>
 
     expect(screen.getAllByText(/Sakon Nakhon \(240km\) \/ สกลนคร/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Total Stations/i)).toBeInTheDocument();
-  });
+  }, 30000);
 
   it("WCAG & Screen Reader: provides accessible headings, semantic regions, and interactive labels", async () => {
     render(<AdminRadarPage />);

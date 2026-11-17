@@ -68,6 +68,8 @@ backend/logs/
 # AI Agent Artifacts
 docs/features/
 .aider*
+adlc/
+.agents/verification_report.html
 
 # gitlab-ci-local
 .gitlab-ci-local/

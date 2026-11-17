@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Optional
 from pydantic import BaseModel
 
 class DevSettings(BaseModel):
@@ -24,6 +24,7 @@ class DevSettings(BaseModel):
     show_trajectory: bool = True
     show_backward_trajectory: bool = True
     draw_all_ambient_polygons: bool = False
+    weather_mock_state: Optional[str] = None
 
 _global_dev_settings = DevSettings()
 
