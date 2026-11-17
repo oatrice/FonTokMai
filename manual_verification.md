@@ -1,59 +1,107 @@
-# Manual Verification: Dynamic Runtime Mock Weather State & Predict Query Param
+# Manual Verification Plan - Preserve Manually Paused Cloud Scheduler States on Deployment
 
-## 📌 Overview
-This verification covers the runtime dynamic mock state feature in FonMaYang backend, which enables testing client rain prediction, alerts, and WorkManager/BGAppRefreshTask without waiting for actual rain.
+- **Branch**: `fix/350-preserve-paused-schedulers-on-deploy`
+- **MR / Issue ID**: Issue #350
+- **Date**: 2026-11-17
 
 ---
 
-## 🔍 Changes Summary
-1. `GET /api/v1/weather/predict`:
-   - Supports `?mock_state=rain|cloudy|clear|reset`.
-   - Reads `RainbowService._mock_state` or `MOCK_WEATHER_STATE` env variable.
-   - When set to `rain`, returns synthetic rain points (15m, 30m, 45m with mm/h > 0) to trigger alert evaluation in Android/iOS clients.
-2. `POST /api/v1/weather/mock`:
-   - Accepts JSON `{"state": "rain"|"cloudy"|"clear"|"reset"}` to update the runtime mock state dynamically.
-3. Telegram Devmock:
-   - Command `/devmock api <state>` to toggle the API mock state on the fly.
-4. Test Guard:
-   - Added `conftest.py` guard for Python 3.14 Proto metaclass import compatibility.
+## 📌 Prerequisites & Environment Setup
+
+1. **Environment Variables**:
+   - `GCP_PROJECT`: (optional, default: `fonmayang`)
+   - `GCP_LOCATION`: (optional, default: `asia-southeast1`)
+   - `CLOUD_RUN_SERVICE`: (optional, default: `fontokmai-api`)
+   - `CRON_SECRET`: Secret key for `/api/v1/cron/*` endpoints
+2. **Tools Required**:
+   - Google Cloud SDK (`gcloud`) authenticated with permission to view/manage Cloud Schedulers (`roles/cloudscheduler.admin` or `jobRunner`).
+   - `jq` or `python3` for JSON parsing.
 
 ---
 
 ## 🧪 Verification Scenarios
 
-### Scenario 1: Automated Unit & Integration Tests (pytest)
-- **Command**:
+### Scenario 1: Preserve Manually Paused Job in GCP Console
+- **Goal**: Verify that a job paused manually in GCP Console (e.g. during an incident or maintenance) is NOT resumed when `setup_schedulers.sh` executes during CI/CD deployment.
+- **Steps**:
+  1. Manually pause a job in GCP:
+     ```bash
+     gcloud scheduler jobs pause fonmayang-check-rain --location=asia-southeast1 --project=fonmayang
+     ```
+  2. Confirm the job state is `PAUSED`:
+     ```bash
+     gcloud scheduler jobs describe fonmayang-check-rain --location=asia-southeast1 --project=fonmayang --format="value(state)"
+     ```
+  3. Execute `setup_schedulers.sh`:
+     ```bash
+     bash backend/scripts/setup_schedulers.sh
+     ```
+  4. Inspect the output logs and verify the job state in GCP:
+     ```bash
+     gcloud scheduler jobs describe fonmayang-check-rain --location=asia-southeast1 --project=fonmayang --format="value(state)"
+     ```
+- **Expected Outcome**:
+  - Script output log contains:
+    ```text
+    Job fonmayang-check-rain is currently PAUSED in GCP. Preserving paused state.
+    ```
+  - `gcloud scheduler jobs describe` confirms the job remains `PAUSED`.
+
+---
+
+### Scenario 2: Force Resume via GitOps `force_resume: true`
+- **Goal**: Verify that when an operator explicitly desires to reactivate a paused job, adding `"force_resume": true` in `schedulers.json` unpauses it.
+- **Steps**:
+  1. Add `"force_resume": true` to the job entry in `backend/config/schedulers.json`.
+  2. Execute `setup_schedulers.sh`:
+     ```bash
+     bash backend/scripts/setup_schedulers.sh
+     ```
+  3. Verify the job state in GCP:
+     ```bash
+     gcloud scheduler jobs describe fonmayang-check-rain --location=asia-southeast1 --project=fonmayang --format="value(state)"
+     ```
+- **Expected Outcome**:
+  - Script output log contains:
+    ```text
+    Force resuming job fonmayang-check-rain (state=, force_resume=true)...
+    ```
+  - GCP state updates to `ENABLED`.
+
+---
+
+### Scenario 3: Explicit `"state": "PAUSED"` in GitOps Config
+- **Goal**: Verify that setting `"state": "PAUSED"` in `schedulers.json` pauses an active job and does not crash if the job is already paused (`FAILED_PRECONDITION`).
+- **Steps**:
+  1. Configure `"state": "PAUSED"` for `fonmayang-disasters-freq` in `schedulers.json`.
+  2. Run `setup_schedulers.sh` twice consecutively:
+     ```bash
+     bash backend/scripts/setup_schedulers.sh
+     bash backend/scripts/setup_schedulers.sh
+     ```
+- **Expected Outcome**:
+  - First run pauses the job: `Pausing job fonmayang-disasters-freq as configured in schedulers.json...`.
+  - Second run executes without crashing on `FAILED_PRECONDITION` error (guarded with `|| true`).
+  - Both runs complete with return code `0`.
+
+---
+
+### Scenario 4: Automated Isolated Unit & Parity Verification
+- **Goal**: Verify all 7 core scenarios using the mock environment fixture without needing GCP live access.
+- **Steps**:
   ```bash
-  uv run pytest backend/tests/test_api_weather.py backend/tests/test_devmock.py
+  pytest backend/tests/test_setup_schedulers.py -v
+  bash -n backend/scripts/setup_schedulers.sh
   ```
 - **Expected Outcome**:
-  - All 12 tests pass successfully with 0 errors.
-
-### Scenario 2: REST API Query Param Test (`mock_state=rain`)
-- **Command**:
-  ```bash
-  curl -s "http://localhost:8000/api/v1/weather/predict?lat=13.75&lng=100.50&mock_state=rain" | jq .
-  ```
-- **Expected Outcome**:
-  - Response contains synthetic prediction points with `rain_mm` > 0 and `source: "rainbow_mock_rain"`.
-
-### Scenario 3: Runtime Dynamic Mock State Switching
-- **Command**:
-  ```bash
-  # 1. Set mock to rain
-  curl -s -X POST "http://localhost:8000/api/v1/weather/mock" \
-    -H "Content-Type: application/json" \
-    -d '{"state": "rain"}' | jq .
-
-  # 2. Query normal predict without query param
-  curl -s "http://localhost:8000/api/v1/weather/predict?lat=13.75&lng=100.50" | jq .
-
-  # 3. Reset mock state
-  curl -s -X POST "http://localhost:8000/api/v1/weather/mock" \
-    -H "Content-Type: application/json" \
-    -d '{"state": "reset"}' | jq .
-  ```
-- **Expected Outcome**:
-  - Step 1 returns `{"status": "ok", "mock_state": "rain"}`.
-  - Step 2 returns mock rain predictions automatically.
-  - Step 3 returns `{"status": "ok", "mock_state": null}`.
+  - All 7 tests pass (100% success rate):
+    ```text
+    backend/tests/test_setup_schedulers.py::test_preserve_paused_job_when_live_state_paused PASSED
+    backend/tests/test_setup_schedulers.py::test_force_resume_when_live_state_paused_and_flag_set PASSED
+    backend/tests/test_setup_schedulers.py::test_resume_when_live_state_paused_and_state_active PASSED
+    backend/tests/test_setup_schedulers.py::test_job_explicitly_configured_paused PASSED
+    backend/tests/test_setup_schedulers.py::test_pause_does_not_crash_when_already_paused PASSED
+    backend/tests/test_setup_schedulers.py::test_new_job_defaults_to_active PASSED
+    backend/tests/test_setup_schedulers.py::test_python3_parser_fallback_parity PASSED
+    7 passed in 4.37s
+    ```

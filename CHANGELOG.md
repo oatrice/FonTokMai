@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Configured Next.js production build (`npm run build`) in `test_e2e` and optimized Playwright to start `next start` on CI, eliminating dev-server compilation delays and resolving flaky navigation timeouts (#345).
 
 ### Fixed
+- **Cloud Scheduler State Preservation on Deployment (Issue #350)**:
+  - Updated `backend/scripts/setup_schedulers.sh` to check live GCP job state via `gcloud scheduler jobs describe --format="value(state)"` before updating.
+  - Preserved manually paused jobs in GCP during deployments unless explicitly declared with `"force_resume": true` or `"state": "ACTIVE"` in `backend/config/schedulers.json`.
+  - Added safe error handling (`|| true`) to `gcloud scheduler jobs pause` to prevent CI pipeline failures on `FAILED_PRECONDITION: Job is already paused`.
+  - Added `CONFIG_FILE` and `BASE_URL` environment overrides for isolated testing, and added unit tests in `backend/tests/test_setup_schedulers.py`.
 - **Cloud Scheduler CI Alpine Execution**:
   - Added `jq` JSON parsing and auto-installation (`apk add --no-cache jq`) in `backend/scripts/setup_schedulers.sh` with `set -eo pipefail`, fixing silent failure on Alpine Linux CI container (`google/cloud-sdk:alpine`).
 
