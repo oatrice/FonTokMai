@@ -1,6 +1,7 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from datetime import datetime, timezone
 from app.services.tmd_radar_registry import radar_registry
+from app.services.tmd_radar_config import STATIONS
 from app.dependencies import get_repo_context
 from app.database import AsyncSessionLocal
 import logging
@@ -103,6 +104,27 @@ async def get_radar_stations():
         return {"stations": station_statuses, "error": "Partial data — DB unavailable", "partial": True}
 
     return {"stations": station_statuses}
+
+
+@router.get("/stations/{station_code}/frames")
+async def get_radar_station_frames(station_code: str):
+    """
+    Get 6-frame loop metadata with verified OCR timestamps for a specific radar station.
+    Mobile clients (Android/iOS) consume this endpoint to obtain verified timestamps without
+    running on-device OCR.
+    """
+    async with AsyncSessionLocal() as session:
+        all_stations = await radar_registry.get_all_stations(session)
+    if station_code not in STATIONS and station_code not in all_stations:
+        raise HTTPException(status_code=404, detail=f"Unknown radar station: {station_code}")
+
+    async with get_repo_context() as repo:
+        frames = await repo.get_radar_frames(station_code)
+
+    return {
+        "station_code": station_code,
+        "frames": frames
+    }
 
 
 @router.get("/clusters")
