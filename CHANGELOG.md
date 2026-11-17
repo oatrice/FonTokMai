@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Cloud Run Concurrency & Max Scale Defaults (#352)**:
+  - Updated `backend/deploy/deploy_cloudrun.sh`, `backend/deploy/apply_cloudrun_config.sh`, and `backend/deploy/cloudrun.env` to increase default `CLOUD_RUN_MAX_INSTANCES` from 2 to 4 and decrease `CLOUD_RUN_CONCURRENCY` from 40 to 20.
+  - Prevents queue starvation and HTTP 429 drops on `/health` during heavy background worker execution (`/worker/check-rain` and `/worker/fetch-tmd-radar`).
+
+### Added
+- **Pub/Sub Budget Alert Push Setup Runbook (#353)**:
+  - Added `docs/runbook_pubsub_setup.md` documenting manual GCP configuration for Pub/Sub push subscription `billing-alerts-push-sub` targeting `/api/v1/internal/budget-alert`.
+  - Documented Cloud Tasks `webhook-worker-queue` rate limiting tuning to keep dispatch rates within container concurrency capacity (#352).
+
 ## [0.77.4] - 2026-11-17
 
 ### Added
