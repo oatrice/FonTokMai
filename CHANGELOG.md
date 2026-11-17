@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Automated Git Tagging in GitLab CI (#358)**:
+  - Updated `auto_git_tag` job in `.gitlab-ci.yml` to authenticate using `CI_GITLAB_TOKEN` variable with `PRIVATE-TOKEN:` header.
+  - Added strict HTTP status validation (`HTTP 201 Created`) and error handling to prevent silent 403 failures.
+
 ## [0.77.6] - 2026-11-17
 
 ### Fixed
