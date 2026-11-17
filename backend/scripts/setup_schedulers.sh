@@ -6,13 +6,15 @@ PROJECT_ID=${GCP_PROJECT:-"fonmayang"}
 LOCATION=${GCP_LOCATION:-"asia-southeast1"}
 SERVICE_NAME="${CLOUD_RUN_SERVICE:-fontokmai-api}"
 
-# 1. Fetch Cloud Run URL
-echo "Fetching Cloud Run URL for service '$SERVICE_NAME' in '$LOCATION'..."
-BASE_URL=$(gcloud run services describe $SERVICE_NAME \
-  --platform managed \
-  --region $LOCATION \
-  --project $PROJECT_ID \
-  --format 'value(status.url)' 2>/dev/null)
+# 1. Fetch Cloud Run URL (supports environment override for test/isolated runs)
+if [ -z "${BASE_URL:-}" ]; then
+  echo "Fetching Cloud Run URL for service '$SERVICE_NAME' in '$LOCATION'..."
+  BASE_URL=$(gcloud run services describe $SERVICE_NAME \
+    --platform managed \
+    --region $LOCATION \
+    --project $PROJECT_ID \
+    --format 'value(status.url)' 2>/dev/null || true)
+fi
 
 if [ -z "$BASE_URL" ]; then
   echo "Error: Could not determine BASE_URL for service '$SERVICE_NAME'."
@@ -42,21 +44,28 @@ setup_job() {
   local SCHEDULE=$2
   local ENDPOINT=$3
   local DESCRIPTION=${4:-"⚠️ DO NOT EDIT - Managed by CI/CD setup_schedulers.sh"}
-  local STATE=${5:-"ACTIVE"}
+  local STATE=${5:-""}
+  local FORCE_RESUME=${6:-"false"}
 
   local FULL_URL="${BASE_URL}/api/v1/cron/${ENDPOINT}"
   
   echo "--------------------------------------------------"
-  echo "Configuring job: $JOB_NAME (State: $STATE)"
+  echo "Configuring job: $JOB_NAME (Target State: ${STATE:-DEFAULT}, Force Resume: $FORCE_RESUME)"
   echo "Schedule: $SCHEDULE"
   echo "Target: $FULL_URL"
   
-  # Check if exists
-  if gcloud scheduler jobs describe $JOB_NAME --location=$LOCATION --project=$PROJECT_ID > /dev/null 2>&1; then
-    echo "Updating existing job..."
-    gcloud scheduler jobs update http $JOB_NAME \
-      --location=$LOCATION \
-      --project=$PROJECT_ID \
+  # Check if exists and retrieve current live state in a single describe call
+  local LIVE_STATE
+  LIVE_STATE=$(gcloud scheduler jobs describe "$JOB_NAME" \
+    --location="$LOCATION" \
+    --project="$PROJECT_ID" \
+    --format="value(state)" 2>/dev/null || true)
+
+  if [ -n "$LIVE_STATE" ]; then
+    echo "Updating existing job in GCP (Current live state: $LIVE_STATE)..."
+    gcloud scheduler jobs update http "$JOB_NAME" \
+      --location="$LOCATION" \
+      --project="$PROJECT_ID" \
       --schedule="$SCHEDULE" \
       --uri="$FULL_URL" \
       --http-method="POST" \
@@ -65,10 +74,10 @@ setup_job() {
       --max-retry-attempts=0 \
       --description="$DESCRIPTION"
   else
-    echo "Creating new job..."
-    gcloud scheduler jobs create http $JOB_NAME \
-      --location=$LOCATION \
-      --project=$PROJECT_ID \
+    echo "Creating new job in GCP..."
+    gcloud scheduler jobs create http "$JOB_NAME" \
+      --location="$LOCATION" \
+      --project="$PROJECT_ID" \
       --schedule="$SCHEDULE" \
       --uri="$FULL_URL" \
       --http-method="POST" \
@@ -78,18 +87,29 @@ setup_job() {
       --description="$DESCRIPTION"
   fi
 
-  # Apply state
+  # Apply state logic
   if [ "$STATE" = "PAUSED" ]; then
-    echo "Pausing job $JOB_NAME..."
-    gcloud scheduler jobs pause $JOB_NAME --location=$LOCATION --project=$PROJECT_ID
+    echo "Pausing job $JOB_NAME as configured in schedulers.json..."
+    gcloud scheduler jobs pause "$JOB_NAME" --location="$LOCATION" --project="$PROJECT_ID" || true
+  elif [ -z "$LIVE_STATE" ]; then
+    # New job defaults to ACTIVE unless configured otherwise
+    echo "Activating new job $JOB_NAME..."
+    gcloud scheduler jobs resume "$JOB_NAME" --location="$LOCATION" --project="$PROJECT_ID" || true
+  elif [ "$LIVE_STATE" = "PAUSED" ]; then
+    if [ "$STATE" = "ACTIVE" ] || [ "$FORCE_RESUME" = "true" ]; then
+      echo "Force resuming job $JOB_NAME (state=$STATE, force_resume=$FORCE_RESUME)..."
+      gcloud scheduler jobs resume "$JOB_NAME" --location="$LOCATION" --project="$PROJECT_ID" || true
+    else
+      echo "Job $JOB_NAME is currently PAUSED in GCP. Preserving paused state."
+    fi
   else
     echo "Resuming job $JOB_NAME..."
-    gcloud scheduler jobs resume $JOB_NAME --location=$LOCATION --project=$PROJECT_ID || true
+    gcloud scheduler jobs resume "$JOB_NAME" --location="$LOCATION" --project="$PROJECT_ID" || true
   fi
 }
 
 # 3. Setup Jobs from JSON config
-CONFIG_FILE="$(dirname "$0")/../config/schedulers.json"
+CONFIG_FILE="${CONFIG_FILE:-$(dirname "$0")/../config/schedulers.json}"
 
 if [ ! -f "$CONFIG_FILE" ]; then
   echo "Error: Configuration file not found at $CONFIG_FILE"
@@ -99,7 +119,7 @@ fi
 echo "Loading jobs from $CONFIG_FILE..."
 
 # Ensure jq or python3 is available
-if ! command -v jq >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then
+if [ "${FORCE_PYTHON_PARSER:-}" != "true" ] && ! command -v jq >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then
   if command -v apk >/dev/null 2>&1; then
     echo "Installing jq via apk..."
     apk add --no-cache jq >/dev/null 2>&1 || true
@@ -109,14 +129,15 @@ if ! command -v jq >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then
   fi
 fi
 
-if command -v jq >/dev/null 2>&1; then
+if [ "${FORCE_PYTHON_PARSER:-}" != "true" ] && command -v jq >/dev/null 2>&1; then
   jq -c '.[]' "$CONFIG_FILE" | while read -r j; do
     job_name=$(echo "$j" | jq -r '.job_name')
     schedule=$(echo "$j" | jq -r '.schedule')
     endpoint=$(echo "$j" | jq -r '.endpoint_path')
     desc=$(echo "$j" | jq -r '.description // "⚠️ DO NOT EDIT - Managed by CI/CD setup_schedulers.sh"')
-    state=$(echo "$j" | jq -r '.state // "ACTIVE"')
-    setup_job "$job_name" "$schedule" "$endpoint" "$desc" "$state"
+    state=$(echo "$j" | jq -r '.state // ""')
+    force_resume=$(echo "$j" | jq -r '.force_resume // false')
+    setup_job "$job_name" "$schedule" "$endpoint" "$desc" "$state" "$force_resume"
   done
 elif command -v python3 >/dev/null 2>&1; then
   python3 -c "
@@ -126,11 +147,12 @@ try:
         jobs = json.load(f)
     for j in jobs:
         desc = j.get('description', '⚠️ DO NOT EDIT - Managed by CI/CD setup_schedulers.sh')
-        state = j.get('state', 'ACTIVE')
+        state = j.get('state', '')
+        force_resume = str(j.get('force_resume', False)).lower()
         job_name = j['job_name']
         schedule = j['schedule']
         endpoint = j['endpoint_path']
-        print(f\"setup_job '{job_name}' '{schedule}' '{endpoint}' '{desc}' '{state}'\")
+        print(f\"setup_job '{job_name}' '{schedule}' '{endpoint}' '{desc}' '{state}' '{force_resume}'\")
 except Exception as e:
     print(f'echo \"Failed to parse JSON: {e}\"; exit 1')
 " "$CONFIG_FILE" | while read -r cmd; do
