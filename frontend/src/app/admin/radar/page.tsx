@@ -68,9 +68,27 @@ interface StationStatusInfo {
   loop_url?: string;
 }
 
+interface StationTimelineSegment {
+  bucket_index: number;
+  start_time: string;
+  end_time: string;
+  status: "online" | "delayed" | "offline" | "no_data";
+  latency_minutes?: number;
+  polled_at?: string;
+}
+
+interface StationTimeline {
+  code: string;
+  name: string;
+  uptime_percentage?: number;
+  total_polls: number;
+  segments: StationTimelineSegment[];
+}
+
 export default function AdminRadarPage() {
   const [stations, setStations] = useState<Station[]>([]);
   const [stationStatuses, setStationStatuses] = useState<StationStatusInfo[]>([]);
+  const [timelines, setTimelines] = useState<StationTimeline[]>([]);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [tableLoading, setTableLoading] = useState<boolean>(true);
@@ -313,10 +331,11 @@ export default function AdminRadarPage() {
   const fetchAllData = useCallback(async () => {
     setTableLoading(true);
     try {
-      const [dbRes, statusRes, presetsRes] = await Promise.all([
+      const [dbRes, statusRes, presetsRes, timelineRes] = await Promise.all([
         fetch(`${backendUrl}/api/v1/admin/radar/stations`),
         fetch("/api/admin/radar"),
-        fetch(`${backendUrl}/api/v1/admin/radar/presets`)
+        fetch(`${backendUrl}/api/v1/admin/radar/presets`),
+        fetch("/api/admin/radar/health-timeline")
       ]);
 
       if (dbRes.ok) {
@@ -333,6 +352,12 @@ export default function AdminRadarPage() {
       if (presetsRes.ok) {
         const prData = await presetsRes.json();
         setPresets(Array.isArray(prData) ? prData : (prData?.presets || []));
+      }
+      if (timelineRes.ok) {
+        const tlData = await timelineRes.json();
+        if (tlData?.stations && Array.isArray(tlData.stations)) {
+          setTimelines(tlData.stations);
+        }
       }
     } catch (err) {
       console.error("Failed to fetch radar management data:", err);
@@ -957,6 +982,81 @@ export default function AdminRadarPage() {
             </div>
           </div>
         </div>
+
+        {/* Section 1.5: Radar Station Health & 24h Uptime Timeline (Issue #347) */}
+        <section className="bg-slate-900/50 border border-slate-800 rounded-3xl p-6 shadow-2xl backdrop-blur">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-100 flex items-center gap-2">
+                <Clock className="w-4 h-4 text-sky-400" />
+                ประวัติความพร้อมและสถานะการทำงาน 24 ชั่วโมง (24-Hour Radar Station Health & Uptime Timeline)
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                ติดตามความเสถียรของสถานีเรดาร์ทั่วประเทศในแต่ละช่วงเวลา 15 นาที (96 ช่วงย้อนหลัง)
+              </p>
+            </div>
+            {/* Legend */}
+            <div className="flex items-center gap-3 text-[11px] text-slate-400">
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" /> พร้อมใช้งาน (&le;30m)</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block" /> ล่าช้า (31-60m)</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block" /> ขัดข้อง (&gt;60m)</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-slate-800 inline-block" /> ไม่มีข้อมูล</span>
+            </div>
+          </div>
+
+          {timelines.length === 0 ? (
+            <div className="text-center py-6 text-xs text-slate-500">
+              {tableLoading ? "กำลังโหลดข้อมูลประวัติความพร้อมของสถานี..." : "ยังไม่มีข้อมูลประวัติการตรวจสุขภาพสถานีในช่วง 24 ชั่วโมงที่ผ่านมา"}
+            </div>
+          ) : (
+            <div className="space-y-3 mt-4">
+              {timelines.map((tl) => (
+                <div key={tl.code} className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3">
+                  <div className="flex items-center justify-between text-xs mb-2">
+                    <span className="font-semibold text-slate-200">
+                      {tl.name} <span className="text-slate-500 font-mono text-[11px]">({tl.code})</span>
+                    </span>
+                    <span className="text-[11px] font-mono font-medium text-slate-400">
+                      {tl.uptime_percentage !== null && tl.uptime_percentage !== undefined ? (
+                        <span className={tl.uptime_percentage >= 90 ? "text-emerald-400" : (tl.uptime_percentage >= 70 ? "text-amber-400" : "text-rose-400")}>
+                          {tl.uptime_percentage}% Uptime
+                        </span>
+                      ) : (
+                        <span className="text-slate-500">N/A</span>
+                      )}
+                    </span>
+                  </div>
+                  {/* Segmented Timeline Bar (96 segments) */}
+                  <div className="flex items-center gap-[1.5px] h-3 w-full bg-slate-900/80 rounded overflow-hidden p-0.5">
+                    {(tl.segments ?? []).map((seg) => {
+                      const bgClass =
+                        seg.status === "online"
+                          ? "bg-emerald-500 hover:bg-emerald-400"
+                          : seg.status === "delayed"
+                          ? "bg-amber-500 hover:bg-amber-400"
+                          : seg.status === "offline"
+                          ? "bg-rose-500 hover:bg-rose-400"
+                          : "bg-slate-800 hover:bg-slate-700";
+                      const title = `${seg.start_time.slice(11, 16)} - ${seg.status} (${seg.latency_minutes !== null && seg.latency_minutes !== undefined ? `${seg.latency_minutes}m latency` : "no data"})`;
+                      return (
+                        <div
+                          key={seg.bucket_index}
+                          title={title}
+                          className={`flex-1 h-full rounded-[1px] transition-colors cursor-pointer ${bgClass}`}
+                        />
+                      );
+                    })}
+                  </div>
+                  <div className="flex justify-between text-[10px] text-slate-500 mt-1 font-mono">
+                    <span>24 ชม. ที่แล้ว</span>
+                    <span>ปัจจุบัน</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
 
         {/* Section 2: Interactive SVG Thailand Nationwide Map (Live Status Aware & Cloud Trajectory) */}
         <section className="bg-slate-900/50 border border-slate-800 rounded-3xl p-6 shadow-2xl backdrop-blur">

@@ -301,6 +301,23 @@ class RadarFrameCache(Base):
     timestamp = Column(BigInteger, nullable=False)
     created_at = Column(DateTime, nullable=False)
 
+
+class RadarStationHealth(Base):
+    """
+    Historical station health and polling latency log (Issue #347).
+    Maintains a rolling timeline of health checks (online / delayed / offline)
+    over 24-hour periods for dashboard uptime visualization.
+    """
+    __tablename__ = "radar_station_health"
+
+    id = Column(Integer, primary_key=True, autoincrement=True, index=True)
+    station_code = Column(String(32), index=True, nullable=False)
+    polled_at = Column(DateTime, nullable=False)
+    latency_minutes = Column(Integer, nullable=True)   # None = no data
+    status = Column(String(16), nullable=False)         # "online" | "delayed" | "offline"
+
+    __table_args__ = (Index("ix_health_station_time", "station_code", "polled_at"),)
+
 class ApiQuota(Base):
     __tablename__ = "api_quotas"
 

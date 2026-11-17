@@ -569,6 +569,24 @@ class TMDCacheMixin:
                 )
             except Exception as pe:
                 logger.warning(f"[{station}] Could not persist frames to radar_frames table: {pe}")
+
+            try:
+                now_utc = datetime.now(timezone.utc)
+                latency_min = None
+                if ts:
+                    try:
+                        latency_min = max(0, int((now_utc.timestamp() - float(ts)) / 60.0))
+                    except Exception:
+                        pass
+                status = "online" if (latency_min is not None and latency_min <= 30) else ("delayed" if (latency_min is not None and latency_min <= 60) else "offline")
+                await repo.persist_health_record(
+                    station_code=station,
+                    polled_at=now_utc,
+                    latency_minutes=latency_min,
+                    status=status
+                )
+            except Exception as he:
+                logger.warning(f"[{station}] Could not persist station health record: {he}")
         logger.info(f"Updated cache for {station} with {len(frames)} frames, latest ts {ts}")
 
         # Cleanup old frames

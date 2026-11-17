@@ -465,3 +465,8 @@ async def sync_live_tmd_radar():
         logger.error(f"Manual radar sync failed: {e}")
         return {"status": "error", "message": str(e)}
 
+
+from .admin_radar_health import router as health_router
+router.include_router(health_router)
+
+
