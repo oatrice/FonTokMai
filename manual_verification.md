@@ -1,95 +1,83 @@
-# Manual Verification Plan - Persist OCR Timestamps to Database and Expose via Frame Metadata API
+# Manual Verification Plan - Prevent Cloud Run Queuing Starvation & Setup Pub/Sub Webhook
 
-- **Branch**: `feat/355-persist-ocr-timestamps`
-- **MR / Issue ID**: Issue #355
+- **Branch**: `fix/352-353-cloudrun-pubsub`
+- **MR / Issue IDs**: #352, #353
 - **Date**: 2026-11-17
 
 ---
 
 ## 📌 Prerequisites & Environment Setup
-1. Python 3.11+ / 3.14 virtualenv with backend dependencies installed.
-2. Local SQLite database or Cloud SQL / Neon connection.
-3. Start backend locally:
-   ```bash
-   poetry run uvicorn app.main:app --host 0.0.0.0 --port 8000
-   ```
+1. Python virtualenv: `/Users/oatrice/Software Project/FonMaYang/backend/venv`
+2. `gcloud` CLI authenticated with access to project `fonmayang` (for GCP commands).
 
 ---
 
 ## 🧪 Verification Scenarios
 
-### Scenario 1: Fetching station radar frames with verified OCR timestamps
-- **Goal**: Verify `GET /api/v1/radar/stations/{station_code}/frames` returns 6 frames with ISO 8601 UTC timestamps and epoch millis.
-- **Steps**:
-  1. Trigger frame persistence or seed radar frames for station `kkn240`.
-  2. Send HTTP GET request:
-     ```bash
-     curl -s http://localhost:8000/api/v1/radar/stations/kkn240/frames | jq .
-     ```
-- **Expected Outcome**:
-  - HTTP Status: `200 OK`
-  - Response Body:
-    ```json
-    {
-      "station_code": "kkn240",
-      "frames": [
-        {
-          "index": 0,
-          "url": "https://...",
-          "timestamp_utc": "2026-11-17T04:30:00Z",
-          "epoch_millis": 1763353800000,
-          "is_verified": true
-        }
-      ]
-    }
-    ```
-
----
-
-### Scenario 2: Station with cold or empty cache
-- **Goal**: Verify endpoint gracefully returns empty list without 500 error when no frames exist.
-- **Steps**:
-  1. Query station without cached frames (e.g. `ubn240`).
-     ```bash
-     curl -s http://localhost:8000/api/v1/radar/stations/ubn240/frames | jq .
-     ```
-- **Expected Outcome**:
-  - HTTP Status: `200 OK`
-  - Response Body:
-    ```json
-    {
-      "station_code": "ubn240",
-      "frames": []
-    }
-    ```
-
----
-
-### Scenario 3: Unknown station code validation
-- **Goal**: Verify 404 response when querying invalid station code.
+### Scenario 1: Deploy Scripts & Environment Configuration Sync (#352)
+- **Goal**: Verify that updating `CLOUD_RUN_MAX_INSTANCES` and `CLOUD_RUN_CONCURRENCY` maintains consistency across deploy scripts and tests.
 - **Steps**:
   ```bash
-  curl -s -w "\nHTTP: %{http_code}\n" http://localhost:8000/api/v1/radar/stations/unknown_station/frames
+  /Users/oatrice/Software Project/FonMaYang/backend/venv/bin/pytest backend/tests/test_deploy_env_sync.py
   ```
 - **Expected Outcome**:
-  - HTTP Status: `404 Not Found`
-  - Response Body: `{"detail": "Unknown radar station: unknown_station"}`
+  - `test_deploy_env_sync.py` passes with code 0.
+  - Defaults in `backend/deploy/deploy_cloudrun.sh` match `backend/deploy/cloudrun.env` (`MAX_INSTANCES=4`, `CONCURRENCY=20`).
 
 ---
 
-## 📸 Proof of Verification (Artifacts & Logs)
-- **Automated Verification Summary**:
-  ```text
-  backend/venv/bin/pytest backend/tests/test_radar_endpoint.py -v
-  ======================== 5 passed, 2 warnings in 1.93s =========================
+### Scenario 2: Pub/Sub Webhook Payload Processing (#353)
+- **Goal**: Verify `POST /api/v1/internal/budget-alert` correctly decodes base64 Pub/Sub push payloads and executes budget actions (warning at 80%, shutdown at 100%).
+- **Steps**:
+  ```bash
+  /Users/oatrice/Software Project/FonMaYang/backend/venv/bin/pytest backend/tests/test_budget_webhook.py -v
   ```
-- **Complete Radar Suite**:
-  ```text
-  backend/venv/bin/pytest backend/tests/test_radar_*.py
-  ======================== 42 passed, 3 warnings in 2.01s ========================
-  ```
-- **TMD Processor Suite**:
-  ```text
-  backend/venv/bin/pytest backend/tests/test_tmd_*.py
-  ================== 38 passed, 1 skipped, 1 warning in 40.78s ===================
-  ```
+- **Expected Outcome**:
+  - All 11 test cases in `test_budget_webhook.py` pass.
+  - Base64 payload decoding, threshold checks, Cloud Scheduler pause mocks, and Telegram alerts pass.
+
+---
+
+### Scenario 3: Manual GCP Provisioning Verification (#353 & #352)
+- **Goal**: Verify the commands in `docs/runbook_pubsub_setup.md` can be inspected and run on GCP.
+- **Steps**:
+  1. Inspect the runbook:
+     ```bash
+     cat docs/runbook_pubsub_setup.md
+     ```
+  2. Verify command syntax for Pub/Sub push subscription creation:
+     ```bash
+     gcloud pubsub subscriptions create billing-alerts-push-sub \
+       --topic=billing-alerts \
+       --push-endpoint="https://fontokmai-api-oasq6q44pq-as.a.run.app/api/v1/internal/budget-alert" \
+       --ack-deadline=60 \
+       --project=fonmayang
+     ```
+  3. Verify Cloud Tasks queue tuning syntax:
+     ```bash
+     gcloud tasks queues update webhook-worker-queue \
+       --max-concurrent-dispatches=5 \
+       --max-dispatches-per-second=2 \
+       --project=fonmayang \
+       --location=asia-southeast1
+     ```
+- **Expected Outcome**:
+  - Runbook contains unambiguous, copy-pasteable commands with error recovery instructions.
+
+---
+
+## 📸 Proof of Verification (Automated Test Execution)
+
+```text
+============================= test session starts ==============================
+platform darwin -- Python 3.14.7, pytest-9.1.0, pluggy-1.6.0
+rootdir: /Users/oatrice/Software Project/FonMaYang/.worktrees/fix-352-353-cloudrun-pubsub
+plugins: anyio-4.14.0, mock-3.15.1, cov-7.1.0, asyncio-1.4.0, respx-0.23.1
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 12 items
+
+backend/tests/test_deploy_env_sync.py .                                  [  8%]
+backend/tests/test_budget_webhook.py ...........                         [100%]
+
+======================== 12 passed, 2 warnings in 1.45s ========================
+```
