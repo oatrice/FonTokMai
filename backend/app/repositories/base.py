@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from datetime import datetime
-from typing import Optional, Union
+from typing import Optional, Union, List
 from app.models import UserLocation
 
 class LocationRepository(ABC):
@@ -138,6 +138,16 @@ class LocationRepository(ABC):
     @abstractmethod
     async def set_latest_radar_cache(self, station_code: str, frames: list, last_gif_fallback_time: float = 0.0) -> None:
         """บันทึกข้อมูล Cache ล่าสุดของสถานีเรดาร์ลงฐานข้อมูลแบบ Array 4 เฟรม"""
+        pass
+
+    @abstractmethod
+    async def get_radar_frames(self, station_code: str) -> List[dict]:
+        """ดึงรายการ radar frames ที่มี timestamp และ verification status ของสถานี"""
+        pass
+
+    @abstractmethod
+    async def persist_radar_frames(self, station_code: str, frames: list) -> None:
+        """บันทึกข้อมูล radar frames ลงตาราง radar_frames"""
         pass
 
     @abstractmethod

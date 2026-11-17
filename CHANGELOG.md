@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.77.4] - 2026-11-17
+
+### Added
+- **Persist OCR Timestamps to Database and Expose via Frame Metadata API (#355)**:
+  - Added `RadarFrame` SQLAlchemy model mapping to `radar_frames` table to store individual radar frames with verified OCR timestamps (`ocr_timestamp_utc`, `epoch_millis`, `is_verified`).
+  - Added `get_radar_frames` and `persist_radar_frames` to `BaseRepository`, `SQLiteLocationRepository`, and `FirestoreRepository`.
+  - Added REST endpoint `GET /api/v1/radar/stations/{station_code}/frames` returning verified ISO UTC timestamps and epoch millis for all available frames.
+  - Updated `TMDCacheMixin.update_radar_cache` to enrich stored frame metadata and persist verified OCR timestamps to `radar_frames` table during background radar polling.
+  - Added unit and router test suite in `backend/tests/test_radar_endpoint.py`.
+
 ## [0.77.3] - 2026-11-17
 
 ### Added

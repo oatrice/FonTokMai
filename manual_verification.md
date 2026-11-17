@@ -1,107 +1,95 @@
-# Manual Verification Plan - Preserve Manually Paused Cloud Scheduler States on Deployment
+# Manual Verification Plan - Persist OCR Timestamps to Database and Expose via Frame Metadata API
 
-- **Branch**: `fix/350-preserve-paused-schedulers-on-deploy`
-- **MR / Issue ID**: Issue #350
+- **Branch**: `feat/355-persist-ocr-timestamps`
+- **MR / Issue ID**: Issue #355
 - **Date**: 2026-11-17
 
 ---
 
 ## 📌 Prerequisites & Environment Setup
-
-1. **Environment Variables**:
-   - `GCP_PROJECT`: (optional, default: `fonmayang`)
-   - `GCP_LOCATION`: (optional, default: `asia-southeast1`)
-   - `CLOUD_RUN_SERVICE`: (optional, default: `fontokmai-api`)
-   - `CRON_SECRET`: Secret key for `/api/v1/cron/*` endpoints
-2. **Tools Required**:
-   - Google Cloud SDK (`gcloud`) authenticated with permission to view/manage Cloud Schedulers (`roles/cloudscheduler.admin` or `jobRunner`).
-   - `jq` or `python3` for JSON parsing.
+1. Python 3.11+ / 3.14 virtualenv with backend dependencies installed.
+2. Local SQLite database or Cloud SQL / Neon connection.
+3. Start backend locally:
+   ```bash
+   poetry run uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```
 
 ---
 
 ## 🧪 Verification Scenarios
 
-### Scenario 1: Preserve Manually Paused Job in GCP Console
-- **Goal**: Verify that a job paused manually in GCP Console (e.g. during an incident or maintenance) is NOT resumed when `setup_schedulers.sh` executes during CI/CD deployment.
+### Scenario 1: Fetching station radar frames with verified OCR timestamps
+- **Goal**: Verify `GET /api/v1/radar/stations/{station_code}/frames` returns 6 frames with ISO 8601 UTC timestamps and epoch millis.
 - **Steps**:
-  1. Manually pause a job in GCP:
+  1. Trigger frame persistence or seed radar frames for station `kkn240`.
+  2. Send HTTP GET request:
      ```bash
-     gcloud scheduler jobs pause fonmayang-check-rain --location=asia-southeast1 --project=fonmayang
-     ```
-  2. Confirm the job state is `PAUSED`:
-     ```bash
-     gcloud scheduler jobs describe fonmayang-check-rain --location=asia-southeast1 --project=fonmayang --format="value(state)"
-     ```
-  3. Execute `setup_schedulers.sh`:
-     ```bash
-     bash backend/scripts/setup_schedulers.sh
-     ```
-  4. Inspect the output logs and verify the job state in GCP:
-     ```bash
-     gcloud scheduler jobs describe fonmayang-check-rain --location=asia-southeast1 --project=fonmayang --format="value(state)"
+     curl -s http://localhost:8000/api/v1/radar/stations/kkn240/frames | jq .
      ```
 - **Expected Outcome**:
-  - Script output log contains:
-    ```text
-    Job fonmayang-check-rain is currently PAUSED in GCP. Preserving paused state.
+  - HTTP Status: `200 OK`
+  - Response Body:
+    ```json
+    {
+      "station_code": "kkn240",
+      "frames": [
+        {
+          "index": 0,
+          "url": "https://...",
+          "timestamp_utc": "2026-11-17T04:30:00Z",
+          "epoch_millis": 1763353800000,
+          "is_verified": true
+        }
+      ]
+    }
     ```
-  - `gcloud scheduler jobs describe` confirms the job remains `PAUSED`.
 
 ---
 
-### Scenario 2: Force Resume via GitOps `force_resume: true`
-- **Goal**: Verify that when an operator explicitly desires to reactivate a paused job, adding `"force_resume": true` in `schedulers.json` unpauses it.
+### Scenario 2: Station with cold or empty cache
+- **Goal**: Verify endpoint gracefully returns empty list without 500 error when no frames exist.
 - **Steps**:
-  1. Add `"force_resume": true` to the job entry in `backend/config/schedulers.json`.
-  2. Execute `setup_schedulers.sh`:
+  1. Query station without cached frames (e.g. `ubn240`).
      ```bash
-     bash backend/scripts/setup_schedulers.sh
-     ```
-  3. Verify the job state in GCP:
-     ```bash
-     gcloud scheduler jobs describe fonmayang-check-rain --location=asia-southeast1 --project=fonmayang --format="value(state)"
+     curl -s http://localhost:8000/api/v1/radar/stations/ubn240/frames | jq .
      ```
 - **Expected Outcome**:
-  - Script output log contains:
-    ```text
-    Force resuming job fonmayang-check-rain (state=, force_resume=true)...
+  - HTTP Status: `200 OK`
+  - Response Body:
+    ```json
+    {
+      "station_code": "ubn240",
+      "frames": []
+    }
     ```
-  - GCP state updates to `ENABLED`.
 
 ---
 
-### Scenario 3: Explicit `"state": "PAUSED"` in GitOps Config
-- **Goal**: Verify that setting `"state": "PAUSED"` in `schedulers.json` pauses an active job and does not crash if the job is already paused (`FAILED_PRECONDITION`).
-- **Steps**:
-  1. Configure `"state": "PAUSED"` for `fonmayang-disasters-freq` in `schedulers.json`.
-  2. Run `setup_schedulers.sh` twice consecutively:
-     ```bash
-     bash backend/scripts/setup_schedulers.sh
-     bash backend/scripts/setup_schedulers.sh
-     ```
-- **Expected Outcome**:
-  - First run pauses the job: `Pausing job fonmayang-disasters-freq as configured in schedulers.json...`.
-  - Second run executes without crashing on `FAILED_PRECONDITION` error (guarded with `|| true`).
-  - Both runs complete with return code `0`.
-
----
-
-### Scenario 4: Automated Isolated Unit & Parity Verification
-- **Goal**: Verify all 7 core scenarios using the mock environment fixture without needing GCP live access.
+### Scenario 3: Unknown station code validation
+- **Goal**: Verify 404 response when querying invalid station code.
 - **Steps**:
   ```bash
-  pytest backend/tests/test_setup_schedulers.py -v
-  bash -n backend/scripts/setup_schedulers.sh
+  curl -s -w "\nHTTP: %{http_code}\n" http://localhost:8000/api/v1/radar/stations/unknown_station/frames
   ```
 - **Expected Outcome**:
-  - All 7 tests pass (100% success rate):
-    ```text
-    backend/tests/test_setup_schedulers.py::test_preserve_paused_job_when_live_state_paused PASSED
-    backend/tests/test_setup_schedulers.py::test_force_resume_when_live_state_paused_and_flag_set PASSED
-    backend/tests/test_setup_schedulers.py::test_resume_when_live_state_paused_and_state_active PASSED
-    backend/tests/test_setup_schedulers.py::test_job_explicitly_configured_paused PASSED
-    backend/tests/test_setup_schedulers.py::test_pause_does_not_crash_when_already_paused PASSED
-    backend/tests/test_setup_schedulers.py::test_new_job_defaults_to_active PASSED
-    backend/tests/test_setup_schedulers.py::test_python3_parser_fallback_parity PASSED
-    7 passed in 4.37s
-    ```
+  - HTTP Status: `404 Not Found`
+  - Response Body: `{"detail": "Unknown radar station: unknown_station"}`
+
+---
+
+## 📸 Proof of Verification (Artifacts & Logs)
+- **Automated Verification Summary**:
+  ```text
+  backend/venv/bin/pytest backend/tests/test_radar_endpoint.py -v
+  ======================== 5 passed, 2 warnings in 1.93s =========================
+  ```
+- **Complete Radar Suite**:
+  ```text
+  backend/venv/bin/pytest backend/tests/test_radar_*.py
+  ======================== 42 passed, 3 warnings in 2.01s ========================
+  ```
+- **TMD Processor Suite**:
+  ```text
+  backend/venv/bin/pytest backend/tests/test_tmd_*.py
+  ================== 38 passed, 1 skipped, 1 warning in 40.78s ===================
+  ```
