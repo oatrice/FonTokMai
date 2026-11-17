@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.77.3] - 2026-11-17
+
 ### Added
 - **Dynamic Weather Mock State & Prediction Testing**:
   - Added `mock_state` query parameter to `GET /api/v1/weather/predict` and `MOCK_WEATHER_STATE` environment variable fallback in `RainbowService` for testing client rain alerts without relying on live radar.
