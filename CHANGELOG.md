@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **GitLab CI Vercel Deployment Path**:
+  - Removed redundant `cd frontend` in `deploy_vercel` job in `.gitlab-ci.yml`.
+  - Fixes path duplication error `/builds/.../frontend/frontend` when Vercel project root directory is configured as `frontend`.
+  - Added `.gitlab-ci.yml` to changes filter for automatic CI deployment triggers.
+
 ### Changed
 - **Cloud Run Concurrency & Max Scale Defaults (#352)**:
   - Updated `backend/deploy/deploy_cloudrun.sh`, `backend/deploy/apply_cloudrun_config.sh`, and `backend/deploy/cloudrun.env` to increase default `CLOUD_RUN_MAX_INSTANCES` from 2 to 4 and decrease `CLOUD_RUN_CONCURRENCY` from 40 to 20.

@@ -417,7 +417,6 @@ deploy_vercel:
     - *notify_start_script
     - npm install -g vercel
   script:
-    - cd frontend
     - |
       if [ -z "$VERCEL_TOKEN" ]; then
         echo "⚠️ VERCEL_TOKEN variable is not set in GitLab CI/CD Variables. Skipping Vercel deployment."
@@ -427,13 +426,14 @@ deploy_vercel:
         echo "🚀 Deploying Frontend to Vercel (Production)..."
         vercel deploy --prod --token="$VERCEL_TOKEN" --yes
       else
-        echo "🚀 Deploying Frontend to Vercel (Preview: $CI_COMMIT_BRANCH)..."
+        echo "🚀 Deploying Frontend to Vercel (Preview: ${CI_COMMIT_BRANCH:-$CI_COMMIT_REF_NAME})..."
         vercel deploy --token="$VERCEL_TOKEN" --yes
       fi
   rules:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "dev"
       changes:
         - frontend/**/*
+        - .gitlab-ci.yml
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "dev"
       when: manual
 
