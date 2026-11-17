@@ -1,6 +1,6 @@
 # FonMaYang 🌧️
 
-**v0.77.5** — Real-Time Rain Prediction System for Isan (Northeastern) Region, Thailand  
+**v0.77.6** — Real-Time Rain Prediction System for Isan (Northeastern) Region, Thailand  
 Predicts rainfall 15–90+ minutes in advance using TMD Radar Images + Optical Flow Cloud Tracking.
 
 ---
