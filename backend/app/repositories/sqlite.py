@@ -675,3 +675,44 @@ class SQLiteLocationRepository(LocationRepository):
         await self.session.commit()
         return True
 
+    async def persist_health_record(
+        self,
+        station_code: str,
+        polled_at: datetime,
+        latency_minutes: Optional[int],
+        status: str
+    ) -> None:
+        from app.models import RadarStationHealth
+        record = RadarStationHealth(
+            station_code=station_code,
+            polled_at=polled_at.replace(tzinfo=None) if polled_at else datetime.now(timezone.utc).replace(tzinfo=None),
+            latency_minutes=latency_minutes,
+            status=status
+        )
+        self.session.add(record)
+        await self.session.commit()
+
+    async def get_health_timeline(
+        self,
+        station_code: Optional[str] = None,
+        hours: int = 24
+    ) -> List[dict]:
+        from app.models import RadarStationHealth
+        cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=hours)
+        query = select(RadarStationHealth).where(RadarStationHealth.polled_at >= cutoff)
+        if station_code:
+            query = query.where(RadarStationHealth.station_code == station_code)
+        query = query.order_by(RadarStationHealth.polled_at.asc())
+        result = await self.session.execute(query)
+        rows = result.scalars().all()
+        return [
+            {
+                "id": r.id,
+                "station_code": r.station_code,
+                "polled_at": r.polled_at.replace(tzinfo=timezone.utc).isoformat() if r.polled_at else None,
+                "latency_minutes": r.latency_minutes,
+                "status": r.status,
+            }
+            for r in rows
+        ]
+

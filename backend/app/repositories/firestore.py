@@ -651,3 +651,51 @@ class FirestoreLocationRepository(LocationRepository):
                     "locked_target_cy": locked_target_cy
                 }
                 await doc_ref.update(update_data)
+
+    async def persist_health_record(
+        self,
+        station_code: str,
+        polled_at: datetime,
+        latency_minutes: Optional[int],
+        status: str
+    ) -> None:
+        doc_ref = self.db.collection('radar_station_health').document()
+        await doc_ref.set({
+            "station_code": station_code,
+            "polled_at": polled_at if polled_at else datetime.now(timezone.utc),
+            "latency_minutes": latency_minutes,
+            "status": status
+        })
+
+    async def get_health_timeline(
+        self,
+        station_code: Optional[str] = None,
+        hours: int = 24
+    ) -> List[dict]:
+        from datetime import timedelta
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
+        query = self.db.collection('radar_station_health').where(filter=FieldFilter("polled_at", ">=", cutoff))
+        if station_code:
+            query = query.where(filter=FieldFilter("station_code", "==", station_code))
+        docs = []
+        async for doc in query.stream():
+            d_dict = doc.to_dict()
+            d_dict["_id"] = doc.id
+            docs.append(d_dict)
+        docs.sort(key=lambda x: x.get("polled_at", datetime.min.replace(tzinfo=timezone.utc)))
+        results = []
+        for d in docs:
+            p_at = d.get("polled_at")
+            if hasattr(p_at, "isoformat"):
+                p_str = p_at.isoformat()
+            else:
+                p_str = str(p_at) if p_at else None
+            results.append({
+                "id": d.get("_id"),
+                "station_code": d.get("station_code"),
+                "polled_at": p_str,
+                "latency_minutes": d.get("latency_minutes"),
+                "status": d.get("status")
+            })
+        return results

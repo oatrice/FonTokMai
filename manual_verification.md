@@ -1,83 +1,67 @@
-# Manual Verification Plan - Prevent Cloud Run Queuing Starvation & Setup Pub/Sub Webhook
+# Manual Verification — Radar Station Health Check & 24-Hour Uptime Timeline
 
-- **Branch**: `fix/352-353-cloudrun-pubsub`
-- **MR / Issue IDs**: #352, #353
-- **Date**: 2026-11-17
+- **Issue**: [#347](https://gitlab.com/oatricedev/FonMaYang/-/work_items/347)
+- **Branch**: `feat/347-radar-health-timeline`
+- **Target**: `dev`
 
----
-
-## 📌 Prerequisites & Environment Setup
-1. Python virtualenv: `/Users/oatrice/Software Project/FonMaYang/backend/venv`
-2. `gcloud` CLI authenticated with access to project `fonmayang` (for GCP commands).
+## 🎯 Verification Scope
+Verify that radar station health records are persisted to database, exposed via `GET /api/v1/admin/radar/health-timeline` in 96 15-minute bucket slots, and rendered visually on the `/admin/radar` dashboard.
 
 ---
 
-## 🧪 Verification Scenarios
-
-### Scenario 1: Deploy Scripts & Environment Configuration Sync (#352)
-- **Goal**: Verify that updating `CLOUD_RUN_MAX_INSTANCES` and `CLOUD_RUN_CONCURRENCY` maintains consistency across deploy scripts and tests.
-- **Steps**:
-  ```bash
-  /Users/oatrice/Software Project/FonMaYang/backend/venv/bin/pytest backend/tests/test_deploy_env_sync.py
-  ```
-- **Expected Outcome**:
-  - `test_deploy_env_sync.py` passes with code 0.
-  - Defaults in `backend/deploy/deploy_cloudrun.sh` match `backend/deploy/cloudrun.env` (`MAX_INSTANCES=4`, `CONCURRENCY=20`).
-
----
-
-### Scenario 2: Pub/Sub Webhook Payload Processing (#353)
-- **Goal**: Verify `POST /api/v1/internal/budget-alert` correctly decodes base64 Pub/Sub push payloads and executes budget actions (warning at 80%, shutdown at 100%).
-- **Steps**:
-  ```bash
-  /Users/oatrice/Software Project/FonMaYang/backend/venv/bin/pytest backend/tests/test_budget_webhook.py -v
-  ```
-- **Expected Outcome**:
-  - All 11 test cases in `test_budget_webhook.py` pass.
-  - Base64 payload decoding, threshold checks, Cloud Scheduler pause mocks, and Telegram alerts pass.
-
----
-
-### Scenario 3: Manual GCP Provisioning Verification (#353 & #352)
-- **Goal**: Verify the commands in `docs/runbook_pubsub_setup.md` can be inspected and run on GCP.
-- **Steps**:
-  1. Inspect the runbook:
-     ```bash
-     cat docs/runbook_pubsub_setup.md
-     ```
-  2. Verify command syntax for Pub/Sub push subscription creation:
-     ```bash
-     gcloud pubsub subscriptions create billing-alerts-push-sub \
-       --topic=billing-alerts \
-       --push-endpoint="https://fontokmai-api-oasq6q44pq-as.a.run.app/api/v1/internal/budget-alert" \
-       --ack-deadline=60 \
-       --project=fonmayang
-     ```
-  3. Verify Cloud Tasks queue tuning syntax:
-     ```bash
-     gcloud tasks queues update webhook-worker-queue \
-       --max-concurrent-dispatches=5 \
-       --max-dispatches-per-second=2 \
-       --project=fonmayang \
-       --location=asia-southeast1
-     ```
-- **Expected Outcome**:
-  - Runbook contains unambiguous, copy-pasteable commands with error recovery instructions.
-
----
-
-## 📸 Proof of Verification (Automated Test Execution)
-
-```text
-============================= test session starts ==============================
-platform darwin -- Python 3.14.7, pytest-9.1.0, pluggy-1.6.0
-rootdir: /Users/oatrice/Software Project/FonMaYang/.worktrees/fix-352-353-cloudrun-pubsub
-plugins: anyio-4.14.0, mock-3.15.1, cov-7.1.0, asyncio-1.4.0, respx-0.23.1
-asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collected 12 items
-
-backend/tests/test_deploy_env_sync.py .                                  [  8%]
-backend/tests/test_budget_webhook.py ...........                         [100%]
-
-======================== 12 passed, 2 warnings in 1.45s ========================
+## 🧪 Automated Verification
+Run all radar and health timeline unit tests:
+```bash
+pytest backend/tests/test_radar_health_timeline.py backend/tests/test_deploy_env_sync.py -v
 ```
+**Expected Outcome:**
+- `test_status_thresholds`: PASSED
+- `test_persist_health_record`: PASSED
+- `test_health_timeline_endpoint_returns_96_buckets`: PASSED
+- `test_no_data_bucket`: PASSED
+- `test_health_timeline_segmented_statuses`: PASSED
+- `test_deploy_env_sync`: PASSED
+
+---
+
+## 🌐 Manual API Verification
+
+### 1. Fetch 24-Hour Health Timeline
+```bash
+curl -s "http://localhost:8000/api/v1/admin/radar/health-timeline" | jq .
+```
+**Expected Response:**
+```json
+{
+  "status": "ok",
+  "total_buckets": 96,
+  "bucket_minutes": 15,
+  "stations": [
+    {
+      "code": "kkn240",
+      "name": "Khon Kaen (240km)",
+      "uptime_percentage": 100.0,
+      "total_polls": 96,
+      "segments": [ ... ]
+    }
+  ]
+}
+```
+
+### 2. Filter Single Station
+```bash
+curl -s "http://localhost:8000/api/v1/admin/radar/health-timeline?station_code=skn240" | jq .
+```
+**Expected Response:** Only 1 station in array (`skn240`) with exactly 96 bucket slots.
+
+---
+
+## 🖥️ UI Verification
+1. Navigate to `http://localhost:3000/admin/radar`
+2. Scroll to Section 1.5: **ประวัติความพร้อมและสถานะการทำงาน 24 ชั่วโมง (24-Hour Radar Station Health & Uptime Timeline)**
+3. Verify horizontal bar with 96 segmented blocks per station:
+   - 🟢 Green: Online (latency <= 30m)
+   - 🟡 Yellow: Delayed (latency 31-60m)
+   - 🔴 Red: Offline (latency > 60m)
+   - ⚫ Dark slate: No data
+4. Hover over individual segment to verify tooltip displays bucket timestamp and latency.
