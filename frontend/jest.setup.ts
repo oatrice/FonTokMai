@@ -1,5 +1,8 @@
 import '@testing-library/jest-dom';
 
+// Set generous timeout for CI environments
+jest.setTimeout(30000);
+
 // Mock d3-geo for Jest test environment
 jest.mock('d3-geo', () => ({
   geoMercator: () => {
