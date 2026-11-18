@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(request: NextRequest) {
-  const backendUrl = process.env.BACKEND_URL || "http://localhost:8000";
+  const backendUrl = process.env.BACKEND_URL || "http://127.0.0.1:8000";
   const { searchParams } = new URL(request.url);
   const stationCode = searchParams.get("station_code");
 

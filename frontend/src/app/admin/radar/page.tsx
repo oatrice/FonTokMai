@@ -104,6 +104,12 @@ export default function AdminRadarPage() {
   const [syncSummary, setSyncSummary] = useState<SyncSummary | null>(null);
   const [timelineRefreshing, setTimelineRefreshing] = useState<boolean>(false);
   const [autoRefreshTimeline, setAutoRefreshTimeline] = useState<boolean>(false);
+  const [hoveredTimelineSlot, setHoveredTimelineSlot] = useState<{
+    stationCode: string;
+    timeStr: string;
+    status: string;
+    statusLabel: string;
+  } | null>(null);
   const [message, setMessage] = useState<string>("");
   const [lastRefreshed, setLastRefreshed] = useState<Date>(new Date());
   const [isMounted, setIsMounted] = useState(false);
@@ -1121,30 +1127,51 @@ export default function AdminRadarPage() {
                     <span className="font-semibold text-slate-200">
                       {tl.name} <span className="text-slate-500 font-mono text-[11px]">({tl.code})</span>
                     </span>
-                    <span className="text-[11px] font-mono font-medium text-slate-400 flex items-center gap-1.5">
-                      {tl.uptime_percentage !== null && tl.uptime_percentage !== undefined ? (
-                        <span className={tl.uptime_percentage >= 90 ? "text-emerald-400" : (tl.uptime_percentage >= 70 ? "text-amber-400" : "text-rose-400")}>
-                          {tl.uptime_percentage}% Uptime
-                        </span>
-                      ) : (
-                        <span className="text-slate-500">N/A</span>
-                      )}
-                      <span className="text-[10px] text-slate-500 font-normal">
-                        ({tl.total_polls}/96 ช่วง)
+                    {hoveredTimelineSlot && hoveredTimelineSlot.stationCode === tl.code ? (
+                      <span className="text-[11px] font-mono font-medium text-slate-100 flex items-center gap-1.5 bg-slate-900 px-2 py-0.5 rounded border border-slate-700/80 shadow-md">
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            hoveredTimelineSlot.status === "online"
+                              ? "bg-emerald-400"
+                              : hoveredTimelineSlot.status === "delayed"
+                              ? "bg-amber-400"
+                              : hoveredTimelineSlot.status === "offline"
+                              ? "bg-rose-400"
+                              : "bg-slate-500"
+                          }`}
+                        />
+                        <span className="font-bold text-sky-300">{hoveredTimelineSlot.timeStr}</span>
+                        <span className="text-slate-300">• {hoveredTimelineSlot.statusLabel}</span>
                       </span>
-                    </span>
+                    ) : (
+                      <span className="text-[11px] font-mono font-medium text-slate-400 flex items-center gap-1.5">
+                        {tl.uptime_percentage !== null && tl.uptime_percentage !== undefined ? (
+                          <span className={tl.uptime_percentage >= 90 ? "text-emerald-400" : (tl.uptime_percentage >= 70 ? "text-amber-400" : "text-rose-400")}>
+                            {tl.uptime_percentage}% Uptime
+                          </span>
+                        ) : (
+                          <span className="text-slate-500">N/A</span>
+                        )}
+                        <span className="text-[10px] text-slate-500 font-normal">
+                          ({tl.total_polls}/96 ช่วง)
+                        </span>
+                      </span>
+                    )}
                   </div>
                   {/* Segmented Timeline Bar (96 segments) */}
-                  <div className="flex items-center gap-[1.5px] h-3 w-full bg-slate-900/80 rounded overflow-hidden p-0.5">
+                  <div
+                    onMouseLeave={() => setHoveredTimelineSlot(null)}
+                    className="flex items-center gap-[1.5px] h-3.5 w-full bg-slate-900/80 rounded p-0.5"
+                  >
                     {(tl.segments ?? []).map((seg) => {
                       const bgClass =
                         seg.status === "online"
-                          ? "bg-emerald-500 hover:bg-emerald-400"
+                          ? "bg-emerald-500 hover:bg-emerald-300"
                           : seg.status === "delayed"
-                          ? "bg-amber-500 hover:bg-amber-400"
+                          ? "bg-amber-500 hover:bg-amber-300"
                           : seg.status === "offline"
-                          ? "bg-rose-500 hover:bg-rose-400"
-                          : "bg-slate-800 hover:bg-slate-700";
+                          ? "bg-rose-500 hover:bg-rose-300"
+                          : "bg-slate-800 hover:bg-slate-600";
 
                       const dStart = new Date(seg.start_time);
                       const dEnd = new Date(seg.end_time);
@@ -1167,7 +1194,15 @@ export default function AdminRadarPage() {
                         <div
                           key={seg.bucket_index}
                           title={title}
-                          className={`flex-1 h-full rounded-[1px] transition-colors cursor-pointer ${bgClass}`}
+                          onMouseEnter={() =>
+                            setHoveredTimelineSlot({
+                              stationCode: tl.code,
+                              timeStr,
+                              status: seg.status,
+                              statusLabel,
+                            })
+                          }
+                          className={`flex-1 h-full rounded-[1px] transition-all cursor-pointer hover:scale-y-125 origin-center ${bgClass}`}
                         />
                       );
                     })}
