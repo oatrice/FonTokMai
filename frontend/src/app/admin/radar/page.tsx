@@ -85,6 +85,14 @@ interface StationTimeline {
   segments: StationTimelineSegment[];
 }
 
+interface SyncSummary {
+  total: number;
+  succeeded: number;
+  failed: number;
+  duration_s: number;
+  stations: Record<string, string>;
+}
+
 export default function AdminRadarPage() {
   const [stations, setStations] = useState<Station[]>([]);
   const [stationStatuses, setStationStatuses] = useState<StationStatusInfo[]>([]);
@@ -93,6 +101,9 @@ export default function AdminRadarPage() {
   const [loading, setLoading] = useState<boolean>(false);
   const [tableLoading, setTableLoading] = useState<boolean>(true);
   const [syncingLive, setSyncingLive] = useState<boolean>(false);
+  const [syncSummary, setSyncSummary] = useState<SyncSummary | null>(null);
+  const [timelineRefreshing, setTimelineRefreshing] = useState<boolean>(false);
+  const [autoRefreshTimeline, setAutoRefreshTimeline] = useState<boolean>(false);
   const [message, setMessage] = useState<string>("");
   const [lastRefreshed, setLastRefreshed] = useState<Date>(new Date());
   const [isMounted, setIsMounted] = useState(false);
@@ -371,9 +382,37 @@ export default function AdminRadarPage() {
     fetchAllData();
   }, [fetchAllData]);
 
-  // Trigger immediate live TMD radar sync
+  // Dedicated Timeline Refresh (Issue #359)
+  const fetchTimelineOnly = useCallback(async () => {
+    setTimelineRefreshing(true);
+    try {
+      const res = await fetch("/api/admin/radar/health-timeline");
+      if (res.ok) {
+        const tlData = await res.json();
+        if (tlData && tlData.stations) {
+          setTimelines(tlData.stations);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to refresh timeline:", err);
+    } finally {
+      setTimelineRefreshing(false);
+    }
+  }, []);
+
+  // Auto-refresh timeline polling every 60s (Issue #359)
+  useEffect(() => {
+    if (!autoRefreshTimeline) return;
+    const interval = setInterval(() => {
+      fetchTimelineOnly();
+    }, 60000);
+    return () => clearInterval(interval);
+  }, [autoRefreshTimeline, fetchTimelineOnly]);
+
+  // Trigger immediate live TMD radar sync (Issue #360)
   const handleSyncLiveRadar = async () => {
     setSyncingLive(true);
+    setSyncSummary(null);
     setMessage("⏳ กำลังสั่งการให้ระบบดึงภาพเรดาร์สดล่าสุดจาก TMD ทุกสถานี...");
     try {
       const res = await fetch("/api/admin/radar/sync", {
@@ -381,7 +420,12 @@ export default function AdminRadarPage() {
       });
       const data = await res.json();
       if (res.ok && data.status === "ok") {
-        setMessage("✅ ซิงค์ภาพเรดาร์ล่าสุดจาก TMD สำเร็จแล้ว ข้อมูลสถานะถูกอัปเดตเรียบร้อย");
+        if (data.summary) {
+          setSyncSummary(data.summary);
+          setMessage(`✅ ซิงค์ภาพเรดาร์สดสำเร็จ: ${data.summary.succeeded}/${data.summary.total} สถานี (${data.summary.duration_s}s)`);
+        } else {
+          setMessage("✅ ซิงค์ภาพเรดาร์ล่าสุดจาก TMD สำเร็จแล้ว ข้อมูลสถานะถูกอัปเดตเรียบร้อย");
+        }
         await fetchAllData();
       } else {
         setMessage(`⚠️ ไม่สามารถซิงค์ภาพได้: ${data.message || "Unknown error"}`);
@@ -914,6 +958,39 @@ export default function AdminRadarPage() {
           </div>
         )}
 
+        {/* Sync Result Summary Banner (Issue #360) */}
+        {syncSummary && (
+          <div className="p-4 rounded-2xl border border-sky-800/60 bg-sky-950/40 backdrop-blur shadow-xl text-sm flex flex-col gap-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="text-base">📡</span>
+                <span className="font-bold text-sky-200">
+                  สรุปผลการซิงค์ภาพสด TMD: {syncSummary.succeeded} / {syncSummary.total} สถานีสำเร็จ
+                </span>
+                <span className="text-xs text-sky-400 font-mono">({syncSummary.duration_s}s)</span>
+              </div>
+              <button
+                onClick={() => setSyncSummary(null)}
+                className="text-slate-400 hover:text-white text-xs px-2 py-1 rounded bg-slate-800/50 hover:bg-slate-800 transition-colors"
+              >
+                ✕ ปิด
+              </button>
+            </div>
+            {syncSummary.failed > 0 && (
+              <div className="text-xs text-rose-300 flex items-center gap-2 flex-wrap">
+                <span className="font-semibold">⚠️ พบสถานีขัดข้อง ({syncSummary.failed}):</span>
+                {Object.entries(syncSummary.stations)
+                  .filter(([_, st]) => st !== "ok")
+                  .map(([code, err]) => (
+                    <span key={code} className="bg-rose-950/60 border border-rose-800/60 px-2 py-0.5 rounded font-mono text-[11px]" title={err}>
+                      {code}
+                    </span>
+                  ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Offline Warning Banner for Local Dev / Stale Cache */}
         {!tableLoading && onlineCount === 0 && displayStations.length > 0 && (
           <div className="bg-amber-950/30 border border-amber-800/60 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-200 text-xs">
@@ -995,12 +1072,40 @@ export default function AdminRadarPage() {
                 ติดตามความเสถียรของสถานีเรดาร์ทั่วประเทศในแต่ละช่วงเวลา 15 นาที (96 ช่วงย้อนหลัง)
               </p>
             </div>
-            {/* Legend */}
-            <div className="flex items-center gap-3 text-[11px] text-slate-400">
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" /> พร้อมใช้งาน (&le;30m)</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block" /> ล่าช้า (31-60m)</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block" /> ขัดข้อง (&gt;60m)</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-slate-800 inline-block" /> ไม่มีข้อมูล</span>
+            {/* Controls: Legend & Dedicated Timeline Refresh (Issue #359) */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              {/* Legend */}
+              <div className="flex items-center gap-3 text-[11px] text-slate-400 flex-wrap">
+                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" /> พร้อมใช้งาน (&le;30m)</span>
+                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block" /> ล่าช้า (31-60m)</span>
+                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block" /> ขัดข้อง (&gt;60m)</span>
+                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-slate-800 inline-block" /> ไม่มีข้อมูล</span>
+              </div>
+
+              {/* Dedicated Refresh & Auto-Refresh Controls */}
+              <div className="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-slate-800">
+                <button
+                  onClick={fetchTimelineOnly}
+                  disabled={timelineRefreshing}
+                  className="px-2.5 py-1 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white transition-all disabled:opacity-50 flex items-center gap-1.5 text-xs font-medium"
+                  title="รีเฟรชเฉพาะข้อมูลไทม์ไลน์ 24h"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 text-sky-400 ${timelineRefreshing ? "animate-spin" : ""}`} />
+                  <span>{timelineRefreshing ? "กำลังโหลด..." : "รีเฟรชไทม์ไลน์"}</span>
+                </button>
+                <button
+                  onClick={() => setAutoRefreshTimeline(!autoRefreshTimeline)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 border ${
+                    autoRefreshTimeline
+                      ? "bg-sky-500/20 text-sky-300 border-sky-500/40"
+                      : "text-slate-400 hover:text-slate-300 hover:bg-slate-800/60 border-transparent"
+                  }`}
+                  title="เปิด/ปิดการรีเฟรชไทม์ไลน์อัตโนมัติทุก 60 วินาที"
+                >
+                  <span className={`w-2 h-2 rounded-full ${autoRefreshTimeline ? "bg-sky-400 animate-pulse" : "bg-slate-600"}`} />
+                  <span>Auto 60s</span>
+                </button>
+              </div>
             </div>
           </div>
 

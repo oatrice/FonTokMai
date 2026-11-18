@@ -459,8 +459,12 @@ async def sync_live_tmd_radar():
     """
     from app.scheduler_tasks import fetch_tmd_radar_routine
     try:
-        await fetch_tmd_radar_routine()
-        return {"status": "ok", "message": "ซิงค์ข้อมูลเรดาร์ล่าสุดจาก TMD สำเร็จ"}
+        summary = await fetch_tmd_radar_routine()
+        return {
+            "status": "ok",
+            "message": "ซิงค์ข้อมูลเรดาร์ล่าสุดจาก TMD สำเร็จ",
+            "summary": summary
+        }
     except Exception as e:
         logger.error(f"Manual radar sync failed: {e}")
         return {"status": "error", "message": str(e)}

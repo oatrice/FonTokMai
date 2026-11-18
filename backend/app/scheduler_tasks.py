@@ -573,15 +573,22 @@ async def fetch_tmd_radar_routine():
         return_exceptions=True
     )
 
-    for res in station_results:
+    stations_status: dict[str, str] = {}
+    for station, res in zip(stations_to_update, station_results):
         if isinstance(res, Exception):
-            logger.error(f"Unhandled exception in station task: {res}")
+            logger.error(f"Unhandled exception in station task for {station}: {res}")
             errors += 1
+            stations_status[station] = f"error: {res}"
         elif isinstance(res, dict):
             if res.get("updated"):
                 stations_updated += 1
             if res.get("error"):
                 errors += 1
+                stations_status[station] = f"error: {res.get('error')}"
+            else:
+                stations_status[station] = "ok"
+        else:
+            stations_status[station] = "ok"
 
     # Record Metrics
     duration_s = time.time() - start_time
@@ -597,6 +604,14 @@ async def fetch_tmd_radar_routine():
             )
     except Exception as e:
         logger.error(f"Failed to save metrics for fetch_tmd_radar: {e}")
+
+    return {
+        "total": len(stations_to_update),
+        "succeeded": stations_updated,
+        "failed": errors,
+        "duration_s": round(duration_s, 2),
+        "stations": stations_status,
+    }
 
 
 

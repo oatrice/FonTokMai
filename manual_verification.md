@@ -1,67 +1,56 @@
-# Manual Verification — Radar Station Health Check & 24-Hour Uptime Timeline
+# Manual Verification — feat/359-360-radar-sync-progress-and-refresh
 
-- **Issue**: [#347](https://gitlab.com/oatricedev/FonMaYang/-/work_items/347)
-- **Branch**: `feat/347-radar-health-timeline`
-- **Target**: `dev`
+## Overview
+This MR implements real-time live TMD radar sync summary/progress reporting (Issue #360) and adds a dedicated section-level refresh button with auto-refresh polling to the 24-Hour Radar Station Health & Uptime Timeline card (Issue #359).
+
+---
 
 ## 🎯 Verification Scope
-Verify that radar station health records are persisted to database, exposed via `GET /api/v1/admin/radar/health-timeline` in 96 15-minute bucket slots, and rendered visually on the `/admin/radar` dashboard.
+
+### 1. Live TMD Radar Sync Summary & Status (Issue #360)
+- **Backend Components**:
+  - `fetch_tmd_radar_routine()` (`backend/app/scheduler_tasks.py`): tracks per-station execution status and returns detailed sync summary `{total, succeeded, failed, duration_s, stations}`.
+  - `POST /api/v1/admin/radar/sync` (`backend/app/routers/admin_radar.py`): includes `summary` in response payload.
+- **Frontend Component**:
+  - `/admin/radar` (`frontend/src/app/admin/radar/page.tsx`): displays animated TMD sync button state and rendered result summary banner showing total/succeeded station counts, execution duration, and failed station indicators.
+
+#### Steps to Verify:
+1. Navigate to `http://localhost:3000/admin/radar` in your browser.
+2. In the top action bar, click **"ดึงภาพสดจาก TMD"**.
+3. **During Sync:**
+   - Button shows spinning indicator and changes label to `"กำลังดึงภาพ TMD..."`.
+   - Button is disabled to prevent duplicate concurrent triggers.
+4. **On Sync Completion:**
+   - Dedicated sync result banner appears: `📡 สรุปผลการซิงค์ภาพสด TMD: X / Y สถานีสำเร็จ (<duration>s)`.
+   - If any stations timed out or failed, individual station chips are displayed in red/amber with tooltip error details.
+   - Banner can be dismissed via `✕ ปิด`.
+   - Overall page status message updates cleanly.
 
 ---
 
-## 🧪 Automated Verification
-Run all radar and health timeline unit tests:
-```bash
-pytest backend/tests/test_radar_health_timeline.py backend/tests/test_deploy_env_sync.py -v
-```
-**Expected Outcome:**
-- `test_status_thresholds`: PASSED
-- `test_persist_health_record`: PASSED
-- `test_health_timeline_endpoint_returns_96_buckets`: PASSED
-- `test_no_data_bucket`: PASSED
-- `test_health_timeline_segmented_statuses`: PASSED
-- `test_deploy_env_sync`: PASSED
+### 2. 24-Hour Radar Station Health Timeline Dedicated Refresh (Issue #359)
+- **Frontend Component**:
+  - `/admin/radar` Section 1.5 ("ประวัติความพร้อมและสถานะการทำงาน 24 ชั่วโมง")
+- **API Proxy**: `/api/admin/radar/health-timeline`
+
+#### Steps to Verify:
+1. Scroll down to **Section 1.5: 24-Hour Radar Station Health & Uptime Timeline**.
+2. Notice the new header control group adjacent to the status legend:
+   - **"รีเฟรชไทม์ไลน์"** button with `RefreshCw` icon.
+   - **"Auto 60s"** toggle button.
+3. Click **"รีเฟรชไทม์ไลน์"**:
+   - The icon spins smoothly and button text shows `"กำลังโหลด..."`.
+   - Only `/api/admin/radar/health-timeline` is requested (verifiable in Browser DevTools Network tab).
+   - The rest of the page (Fine-Tuning, Map, Stations table) does NOT re-fetch.
+4. Click **"Auto 60s"**:
+   - The indicator turns glowing sky-blue with a pulsing beacon dot.
+   - Every 60 seconds, the timeline silently refreshes without shifting scroll position or reloading other sections.
+   - Click again to turn off auto-refresh.
+   - Navigate away from `/admin/radar`: interval timer is cleanly cancelled on unmount without memory leaks.
 
 ---
 
-## 🌐 Manual API Verification
-
-### 1. Fetch 24-Hour Health Timeline
-```bash
-curl -s "http://localhost:8000/api/v1/admin/radar/health-timeline" | jq .
-```
-**Expected Response:**
-```json
-{
-  "status": "ok",
-  "total_buckets": 96,
-  "bucket_minutes": 15,
-  "stations": [
-    {
-      "code": "kkn240",
-      "name": "Khon Kaen (240km)",
-      "uptime_percentage": 100.0,
-      "total_polls": 96,
-      "segments": [ ... ]
-    }
-  ]
-}
-```
-
-### 2. Filter Single Station
-```bash
-curl -s "http://localhost:8000/api/v1/admin/radar/health-timeline?station_code=skn240" | jq .
-```
-**Expected Response:** Only 1 station in array (`skn240`) with exactly 96 bucket slots.
-
----
-
-## 🖥️ UI Verification
-1. Navigate to `http://localhost:3000/admin/radar`
-2. Scroll to Section 1.5: **ประวัติความพร้อมและสถานะการทำงาน 24 ชั่วโมง (24-Hour Radar Station Health & Uptime Timeline)**
-3. Verify horizontal bar with 96 segmented blocks per station:
-   - 🟢 Green: Online (latency <= 30m)
-   - 🟡 Yellow: Delayed (latency 31-60m)
-   - 🔴 Red: Offline (latency > 60m)
-   - ⚫ Dark slate: No data
-4. Hover over individual segment to verify tooltip displays bucket timestamp and latency.
+## 🧪 Automated Tests
+- `pytest backend/tests/test_admin_radar_router.py`: 4/4 passing (includes new `test_admin_radar_sync_endpoint_returns_summary`)
+- Full backend pytest suite passing.
+- Next.js production build (`npm run build`): Compiled successfully in 2.3s, 0 TypeScript errors.

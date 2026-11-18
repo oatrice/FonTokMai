@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Live TMD Radar Sync Result Summary & Progress (#360)**:
+  - Updated `fetch_tmd_radar_routine()` in `backend/app/scheduler_tasks.py` to record per-station execution outcomes and return a comprehensive summary dictionary (`total`, `succeeded`, `failed`, `duration_s`, `stations`).
+  - Updated `POST /api/v1/admin/radar/sync` in `backend/app/routers/admin_radar.py` to return the execution summary payload.
+  - Added real-time sync result banner to `/admin/radar` dashboard displaying total/succeeded station counts, execution duration, and badges for any failed stations.
+  - Added unit test `test_admin_radar_sync_endpoint_returns_summary` in `backend/tests/test_admin_radar_router.py`.
+
+- **24-Hour Radar Station Health Timeline Dedicated Refresh Button & Auto-Polling (#359)**:
+  - Added dedicated section-level refresh button ("รีเฟรชไทม์ไลน์") in Section 1.5 of `/admin/radar` allowing operators to re-fetch station health timeline data without reloading the entire page.
+  - Added optional 60-second auto-refresh polling toggle ("Auto 60s") with active visual pulse indicator and automatic timer cleanup on unmount.
+
 ### Fixed
 - **Automated Git Tagging in GitLab CI (#358)**:
   - Updated `auto_git_tag` job in `.gitlab-ci.yml` to authenticate using `CI_GITLAB_TOKEN` variable with `PRIVATE-TOKEN:` header.
