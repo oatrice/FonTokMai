@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from app.database import AsyncSessionLocal
 from app.repositories.radar import RadarStationRepository
 from app.services.tmd_radar.auto_calibration import AutoCalibrationService
+from app.services.tmd_radar_catalog import KNOWN_TMD_RADAR_PRESETS
 from app.services.tmd_radar_registry import radar_registry
 from app.services.weather_manager import invalidate_station_memory_cache
 
@@ -301,14 +302,41 @@ async def seed_radar_stations_to_db(db=Depends(get_async_db)):
 
 @router.get("/stations")
 async def list_radar_stations(db=Depends(get_async_db)):
-    from app.database import engine, Base
-    import app.models
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    try:
+        from app.database import engine, Base
+        import app.models
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
-    repo = RadarStationRepository(db)
-    stations = await repo.get_all_stations()
-    return [_station_to_dict(s) for s in stations]
+        repo = RadarStationRepository(db)
+        stations = await repo.get_all_stations()
+        if stations:
+            return [_station_to_dict(s) for s in stations]
+    except Exception as e:
+        logger.warning(f"Failed to fetch radar stations from SQL db: {e}")
+
+    # Fallback to KNOWN_TMD_RADAR_PRESETS
+    return [
+        {
+            "code": p["code"],
+            "name": p.get("name", p["code"]),
+            "static_image_url": p.get("static_image_url", ""),
+            "loop_page_url": p.get("loop_page_url", ""),
+            "loop_gif_url": p.get("loop_gif_url", ""),
+            "center_lat": p.get("center_lat", 0.0),
+            "center_lng": p.get("center_lng", 0.0),
+            "radius_km": p.get("radius_km", 240),
+            "bbox": {
+                "lat_max": p.get("bbox", {}).get("lat_max", 0.0),
+                "lng_min": p.get("bbox", {}).get("lng_min", 0.0),
+                "lat_min": p.get("bbox", {}).get("lat_min", 0.0),
+                "lng_max": p.get("bbox", {}).get("lng_max", 0.0),
+            },
+            "is_active": True,
+            "calibration": None,
+        }
+        for p in KNOWN_TMD_RADAR_PRESETS
+    ]
 
 
 @router.get("/stations/{code}")

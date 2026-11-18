@@ -62,15 +62,18 @@ async def get_radar_health_timeline(
     bucket_duration = timedelta(minutes=15)
 
     # Resolve stations list
-    repo_sql = RadarStationRepository(db)
-    db_stations = await repo_sql.get_all_stations()
-
     stations_list = []
-    if db_stations:
-        for s in db_stations:
-            if not station_code or s.code == station_code:
-                stations_list.append({"code": s.code, "name": s.name})
-    else:
+    try:
+        repo_sql = RadarStationRepository(db)
+        db_stations = await repo_sql.get_all_stations()
+        if db_stations:
+            for s in db_stations:
+                if not station_code or s.code == station_code:
+                    stations_list.append({"code": s.code, "name": s.name})
+    except Exception as e:
+        logger.warning(f"Could not load stations from DB in health timeline: {e}")
+
+    if not stations_list:
         # Fallback to known presets
         for preset in KNOWN_TMD_RADAR_PRESETS:
             code = preset["code"]
@@ -78,7 +81,11 @@ async def get_radar_health_timeline(
                 stations_list.append({"code": code, "name": preset.get("name", code)})
 
     # Fetch historical records for the last 24 hours
-    raw_records = await repo.get_health_timeline(station_code=station_code, hours=24)
+    try:
+        raw_records = await repo.get_health_timeline(station_code=station_code, hours=24)
+    except Exception as e:
+        logger.warning(f"Could not load health timeline records: {e}")
+        raw_records = []
 
     # Group raw records by station_code
     records_by_station: Dict[str, List[Dict[str, Any]]] = {}
@@ -95,7 +102,11 @@ async def get_radar_health_timeline(
         st_records = records_by_station.get(scode, [])
 
         # Read latest cache for live status reconciliation
-        cache = await repo.get_latest_radar_cache(scode)
+        cache = None
+        try:
+            cache = await repo.get_latest_radar_cache(scode)
+        except Exception as e:
+            logger.warning(f"Could not load radar cache for {scode}: {e}")
         frames = cache.get("frames") if cache else []
         latest_ts = None
         if frames and isinstance(frames, list) and len(frames) > 0:

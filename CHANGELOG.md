@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added optional 60-second auto-refresh polling toggle ("Auto 60s") with active visual pulse indicator and automatic timer cleanup on unmount.
 
 ### Fixed
+- **Radar Health Timeline & Stations Endpoint Resilience**:
+  - Added exception handling and automatic fallback to `KNOWN_TMD_RADAR_PRESETS` in `backend/app/routers/admin_radar_health.py` and `backend/app/routers/admin_radar.py` when database connection is slow, sleeping, or unreachable.
+  - Added 5-second connection timeout to asyncpg engine kwargs in `backend/app/database.py` to prevent hanging requests.
+  - Fixed empty `stations: []` fallback on `/api/admin/radar/health-timeline` and aligned station counts between top KPI cards and coverage map.
 - **Automated Git Tagging in GitLab CI (#358)**:
   - Updated `auto_git_tag` job in `.gitlab-ci.yml` to authenticate using `CI_GITLAB_TOKEN` variable with `PRIVATE-TOKEN:` header.
   - Added strict HTTP status validation (`HTTP 201 Created`) and error handling to prevent silent 403 failures.
