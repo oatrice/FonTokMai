@@ -884,6 +884,7 @@ export default function AdminRadarPage() {
   // Filtered stations for display (hiding kkn120 from primary views as requested)
   const displayStations = useMemo(() => stations.filter((s) => s.code !== "kkn120"), [stations]);
   const displayStatuses = useMemo(() => stationStatuses.filter((s) => s.code !== "kkn120"), [stationStatuses]);
+  const displayTimelines = useMemo(() => timelines.filter((tl) => tl.code !== "kkn120"), [timelines]);
 
   // KPI Metrics (based on primary nationwide stations)
   const onlineCount = displayStatuses.filter((st) => st.status === "online").length;
@@ -1115,13 +1116,13 @@ export default function AdminRadarPage() {
             </div>
           </div>
 
-          {timelines.length === 0 ? (
+          {displayTimelines.length === 0 ? (
             <div className="text-center py-6 text-xs text-slate-500">
               {tableLoading ? "กำลังโหลดข้อมูลประวัติความพร้อมของสถานี..." : "ยังไม่มีข้อมูลประวัติการตรวจสุขภาพสถานีในช่วง 24 ชั่วโมงที่ผ่านมา"}
             </div>
           ) : (
             <div className="space-y-3 mt-4">
-              {timelines.map((tl) => (
+              {displayTimelines.map((tl) => (
                 <div key={tl.code} className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3">
                   <div className="flex items-center justify-between text-xs mb-2">
                     <span className="font-semibold text-slate-200">

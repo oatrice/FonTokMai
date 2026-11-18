@@ -68,6 +68,8 @@ async def get_radar_health_timeline(
         db_stations = await repo_sql.get_all_stations()
         if db_stations:
             for s in db_stations:
+                if not station_code and s.code == "kkn120":
+                    continue
                 if not station_code or s.code == station_code:
                     stations_list.append({"code": s.code, "name": s.name})
     except Exception as e:
@@ -77,6 +79,8 @@ async def get_radar_health_timeline(
         # Fallback to known presets
         for preset in KNOWN_TMD_RADAR_PRESETS:
             code = preset["code"]
+            if not station_code and code == "kkn120":
+                continue
             if not station_code or code == station_code:
                 stations_list.append({"code": code, "name": preset.get("name", code)})
 
