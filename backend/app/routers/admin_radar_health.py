@@ -94,6 +94,22 @@ async def get_radar_health_timeline(
         sname = st["name"]
         st_records = records_by_station.get(scode, [])
 
+        # Read latest cache for live status reconciliation
+        cache = await repo.get_latest_radar_cache(scode)
+        frames = cache.get("frames") if cache else []
+        latest_ts = None
+        if frames and isinstance(frames, list) and len(frames) > 0:
+            first_frame = frames[0]
+            if isinstance(first_frame, dict):
+                latest_ts = first_frame.get("timestamp")
+
+        frame_dt = None
+        if latest_ts:
+            try:
+                frame_dt = datetime.fromtimestamp(float(latest_ts), tz=timezone.utc)
+            except Exception:
+                frame_dt = None
+
         # Build 96 segments
         segments = []
         online_count = 0
@@ -128,6 +144,44 @@ async def get_radar_health_timeline(
                 recorded_count += 1
                 if st_status == "online":
                     online_count += 1
+            elif scode == "cmi240":
+                # TMD permanently disabled CMI feed
+                st_status = "offline"
+                lat_min = 999
+                polled_iso = None
+                recorded_count += 1
+            elif b_idx == total_buckets - 1:
+                # Current 15-minute bucket (Present / ปัจจุบัน): align directly with live cache latency
+                cur_lat = max(0, int((now - frame_dt).total_seconds() / 60.0)) if frame_dt else (999 if cache else None)
+                cur_status = compute_status(cur_lat)
+                if cur_status != "no_data":
+                    st_status = cur_status
+                    lat_min = cur_lat
+                    polled_iso = now.isoformat()
+                    recorded_count += 1
+                    if st_status == "online":
+                        online_count += 1
+                else:
+                    st_status = "no_data"
+                    lat_min = None
+                    polled_iso = None
+            elif frame_dt and b_start > frame_dt + timedelta(minutes=60):
+                # Data expired/stale past 60m threshold without newer frames
+                st_status = "offline"
+                lat_min = max(0, int((b_end - frame_dt).total_seconds() / 60.0))
+                polled_iso = None
+                recorded_count += 1
+            elif frame_dt and b_start >= frame_dt + timedelta(minutes=30) and b_end <= frame_dt + timedelta(minutes=60):
+                st_status = "delayed"
+                lat_min = max(0, int((b_end - frame_dt).total_seconds() / 60.0))
+                polled_iso = None
+                recorded_count += 1
+            elif frame_dt and b_start >= frame_dt and b_end <= frame_dt + timedelta(minutes=30):
+                st_status = "online"
+                lat_min = max(0, int((b_end - frame_dt).total_seconds() / 60.0))
+                polled_iso = None
+                recorded_count += 1
+                online_count += 1
             else:
                 st_status = "no_data"
                 lat_min = None

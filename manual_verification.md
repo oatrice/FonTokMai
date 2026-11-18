@@ -28,9 +28,13 @@ This MR implements real-time live TMD radar sync summary/progress reporting (Iss
 
 ---
 
-### 2. 24-Hour Radar Station Health Timeline Dedicated Refresh (Issue #359)
+### 2. 24-Hour Radar Station Health Timeline Dedicated Refresh & Live Reconciliation (Issue #359 & Systematic Debugging)
+- **Backend Components**:
+  - `get_radar_health_timeline()` (`backend/app/routers/admin_radar_health.py`): reconciles stale cache frames (>60m) into explicit `offline` statuses across past buckets and the current 15-minute slot ("ปัจจุบัน"), avoiding misleading 100% false uptime when stations have been silent for hours.
+  - `cmi240` (Chiang Mai disabled feed): correctly evaluates to 0% uptime and offline status matching live KPI cards.
+  - `update_radar_cache()` (`backend/app/services/tmd_radar/cache.py`): records continuous health entries even on cache skip (`fresh` or `unchanged`).
 - **Frontend Component**:
-  - `/admin/radar` Section 1.5 ("ประวัติความพร้อมและสถานะการทำงาน 24 ชั่วโมง")
+  - `/admin/radar` Section 1.5 ("ประวัติความพร้อมและสถานะการทำงาน 24 ชั่วโมง"): displays sampling coverage `({total_polls}/96 ช่วง)`.
 - **API Proxy**: `/api/admin/radar/health-timeline`
 
 #### Steps to Verify:
@@ -38,11 +42,15 @@ This MR implements real-time live TMD radar sync summary/progress reporting (Iss
 2. Notice the new header control group adjacent to the status legend:
    - **"รีเฟรชไทม์ไลน์"** button with `RefreshCw` icon.
    - **"Auto 60s"** toggle button.
-3. Click **"รีเฟรชไทม์ไลน์"**:
+3. Observe station uptime badges and rightmost segments ("ปัจจุบัน"):
+   - Stations that haven't received fresh frames in >60m accurately display `offline` (rose red) on the rightmost bucket instead of blank `no_data`, perfectly matching the top KPI summary card.
+   - Uptime percentages no longer show false `100% Uptime` for unmonitored/offline stations, and display clear interval counts e.g. `(7/96 ช่วง)`.
+   - Disabled stations (`cmi240`) show `0.0% Uptime` and all-red segments rather than `N/A`.
+4. Click **"รีเฟรชไทม์ไลน์"**:
    - The icon spins smoothly and button text shows `"กำลังโหลด..."`.
    - Only `/api/admin/radar/health-timeline` is requested (verifiable in Browser DevTools Network tab).
    - The rest of the page (Fine-Tuning, Map, Stations table) does NOT re-fetch.
-4. Click **"Auto 60s"**:
+5. Click **"Auto 60s"**:
    - The indicator turns glowing sky-blue with a pulsing beacon dot.
    - Every 60 seconds, the timeline silently refreshes without shifting scroll position or reloading other sections.
    - Click again to turn off auto-refresh.
@@ -51,6 +59,7 @@ This MR implements real-time live TMD radar sync summary/progress reporting (Iss
 ---
 
 ## 🧪 Automated Tests
+- `pytest backend/tests/test_radar_health_timeline.py`: 7/7 passing (includes `test_health_timeline_reconciles_stale_cache_as_offline` and `test_health_timeline_disabled_cmi240`)
 - `pytest backend/tests/test_admin_radar_router.py`: 4/4 passing (includes new `test_admin_radar_sync_endpoint_returns_summary`)
 - Full backend pytest suite passing.
 - Next.js production build (`npm run build`): Compiled successfully in 2.3s, 0 TypeScript errors.

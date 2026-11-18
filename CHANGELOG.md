@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Automated Git Tagging in GitLab CI (#358)**:
   - Updated `auto_git_tag` job in `.gitlab-ci.yml` to authenticate using `CI_GITLAB_TOKEN` variable with `PRIVATE-TOKEN:` header.
   - Added strict HTTP status validation (`HTTP 201 Created`) and error handling to prevent silent 403 failures.
+- **24-Hour Radar Station Health & Uptime Reconciliation**:
+  - Fixed false 100% uptime survivor bias in `backend/app/routers/admin_radar_health.py` by reconciling stale radar cache (>60m latency) with actual `offline` status across past buckets and the current 15-minute slot.
+  - Aligned permanently disabled stations (e.g. `cmi240`) to evaluate to 0% uptime and offline segments matching the live dashboard overview cards.
+  - Added continuous health check recording across fresh and unchanged cache skips in `backend/app/services/tmd_radar/cache.py` and `backend/app/scheduler_tasks.py`.
+  - Added sampling interval indicators `({total_polls}/96 ช่วง)` to the timeline station cards on `/admin/radar`.
+
 
 ## [0.77.6] - 2026-11-17
 

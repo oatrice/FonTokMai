@@ -1121,7 +1121,7 @@ export default function AdminRadarPage() {
                     <span className="font-semibold text-slate-200">
                       {tl.name} <span className="text-slate-500 font-mono text-[11px]">({tl.code})</span>
                     </span>
-                    <span className="text-[11px] font-mono font-medium text-slate-400">
+                    <span className="text-[11px] font-mono font-medium text-slate-400 flex items-center gap-1.5">
                       {tl.uptime_percentage !== null && tl.uptime_percentage !== undefined ? (
                         <span className={tl.uptime_percentage >= 90 ? "text-emerald-400" : (tl.uptime_percentage >= 70 ? "text-amber-400" : "text-rose-400")}>
                           {tl.uptime_percentage}% Uptime
@@ -1129,6 +1129,9 @@ export default function AdminRadarPage() {
                       ) : (
                         <span className="text-slate-500">N/A</span>
                       )}
+                      <span className="text-[10px] text-slate-500 font-normal">
+                        ({tl.total_polls}/96 ช่วง)
+                      </span>
                     </span>
                   </div>
                   {/* Segmented Timeline Bar (96 segments) */}

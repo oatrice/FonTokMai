@@ -565,6 +565,16 @@ async def fetch_tmd_radar_routine():
             return await processor.update_radar_cache(force=False)
         except Exception as e:
             logger.error(f"Failed to cache TMD radar for {station}: {e}")
+            try:
+                async with get_repo_context() as repo:
+                    await repo.persist_health_record(
+                        station_code=station,
+                        polled_at=datetime.now(timezone.utc),
+                        latency_minutes=None,
+                        status="offline"
+                    )
+            except Exception:
+                pass
             return {"station": station, "updated": False, "error": str(e)}
 
     # Run all stations in PARALLEL — reduces total time from 3×T to max(T)

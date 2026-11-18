@@ -319,6 +319,19 @@ class TMDCacheMixin:
         if not force and len(frames) >= 6 and (now_ts - latest_ts) < 1200:
             logger.debug(f"[{station}] Cache is fresh (latest_ts={latest_ts}, age={now_ts - latest_ts}s). Skipping update.")
             result["reason"] = "fresh"
+            try:
+                now_utc = datetime.now(timezone.utc)
+                latency_min = max(0, int((now_utc.timestamp() - float(latest_ts)) / 60.0))
+                status = "online" if latency_min <= 30 else ("delayed" if latency_min <= 60 else "offline")
+                async with get_repo_context() as repo:
+                    await repo.persist_health_record(
+                        station_code=station,
+                        polled_at=now_utc,
+                        latency_minutes=latency_min,
+                        status=status
+                    )
+            except Exception as he:
+                logger.warning(f"[{station}] Could not persist station health record on fresh skip: {he}")
             return result
 
         # 2. Fetch static image bytes
@@ -387,6 +400,19 @@ class TMDCacheMixin:
         if not force and not needs_fallback and ((ts and ts <= latest_ts) or not static_bytes):
             logger.debug(f"[{station}] Image unchanged or unavailable (ts {ts}). Skipping.")
             result["reason"] = "unchanged"
+            try:
+                now_utc = datetime.now(timezone.utc)
+                latency_min = max(0, int((now_utc.timestamp() - float(latest_ts)) / 60.0)) if latest_ts else None
+                status = "online" if (latency_min is not None and latency_min <= 30) else ("delayed" if (latency_min is not None and latency_min <= 60) else "offline")
+                async with get_repo_context() as repo:
+                    await repo.persist_health_record(
+                        station_code=station,
+                        polled_at=now_utc,
+                        latency_minutes=latency_min,
+                        status=status
+                    )
+            except Exception as he:
+                logger.warning(f"[{station}] Could not persist station health record on unchanged skip: {he}")
             return result
 
         new_url = None
