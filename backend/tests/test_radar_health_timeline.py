@@ -328,3 +328,44 @@ async def test_health_timeline_disabled_cmi240(client):
     assert cmi["segments"][-1]["status"] == "offline"
     assert cmi["uptime_percentage"] == 0.0
 
+
+@pytest.mark.asyncio
+async def test_health_timeline_evaluates_delayed_cache_as_delayed(client):
+    """If cache latency is 45m (31-60m), current bucket MUST evaluate to delayed (amber), NOT offline (red)."""
+    ac, session_factory = client
+    now = datetime.now(timezone.utc)
+    delayed_ts = (now - timedelta(minutes=45)).timestamp()
+
+    async with session_factory() as session:
+        station = RadarStationModel(
+            code="hyi",
+            name="Hat Yai (240km)",
+            static_image_url="http://example.com/hyi.png",
+            center_lat=7.0,
+            center_lng=100.5,
+            lat_max=9.0,
+            lat_min=5.0,
+            lng_min=98.0,
+            lng_max=102.0,
+            is_active=1
+        )
+        session.add(station)
+
+        repo = SQLiteLocationRepository(session)
+        # Put cache from 45 min ago
+        await repo.set_latest_radar_cache(
+            station_code="hyi",
+            frames=[{"url": "http://example.com/hyi.png", "timestamp": delayed_ts}],
+            last_gif_fallback_time=0.0
+        )
+        await session.commit()
+
+    res = await ac.get("/api/v1/admin/radar/health-timeline?station_code=hyi")
+    assert res.status_code == 200
+    data = res.json()
+    hyi = data["stations"][0]
+
+    # Present bucket MUST evaluate to "delayed", not "offline"
+    assert hyi["segments"][-1]["status"] == "delayed"
+
+

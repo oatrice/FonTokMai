@@ -138,8 +138,16 @@ async def get_radar_health_timeline(
                 # Latest record in bucket takes precedence
                 bucket_records.sort(key=lambda x: x[0])
                 latest_p_at, latest_rec = bucket_records[-1]
-                st_status = latest_rec.get("status") or compute_status(latest_rec.get("latency_minutes"))
                 lat_min = latest_rec.get("latency_minutes")
+                if lat_min is not None:
+                    st_status = compute_status(lat_min)
+                else:
+                    st_status = latest_rec.get("status") or "no_data"
+                # If this is the current bucket and frame_dt is available, reconcile with live cache latency
+                if b_idx == total_buckets - 1 and frame_dt:
+                    cur_lat = max(0, int((now - frame_dt).total_seconds() / 60.0))
+                    st_status = compute_status(cur_lat)
+                    lat_min = cur_lat
                 polled_iso = latest_p_at.isoformat()
                 recorded_count += 1
                 if st_status == "online":
@@ -171,12 +179,12 @@ async def get_radar_health_timeline(
                 lat_min = max(0, int((b_end - frame_dt).total_seconds() / 60.0))
                 polled_iso = None
                 recorded_count += 1
-            elif frame_dt and b_start >= frame_dt + timedelta(minutes=30) and b_end <= frame_dt + timedelta(minutes=60):
+            elif frame_dt and b_end > frame_dt + timedelta(minutes=30):
                 st_status = "delayed"
                 lat_min = max(0, int((b_end - frame_dt).total_seconds() / 60.0))
                 polled_iso = None
                 recorded_count += 1
-            elif frame_dt and b_start >= frame_dt and b_end <= frame_dt + timedelta(minutes=30):
+            elif frame_dt and b_end > frame_dt:
                 st_status = "online"
                 lat_min = max(0, int((b_end - frame_dt).total_seconds() / 60.0))
                 polled_iso = None

@@ -599,9 +599,10 @@ class TMDCacheMixin:
             try:
                 now_utc = datetime.now(timezone.utc)
                 latency_min = None
-                if ts:
+                latest_frame_ts = frames[0].get("timestamp") if (frames and isinstance(frames, list) and len(frames) > 0) else ts
+                if latest_frame_ts:
                     try:
-                        latency_min = max(0, int((now_utc.timestamp() - float(ts)) / 60.0))
+                        latency_min = max(0, int((now_utc.timestamp() - float(latest_frame_ts)) / 60.0))
                     except Exception:
                         pass
                 status = "online" if (latency_min is not None and latency_min <= 30) else ("delayed" if (latency_min is not None and latency_min <= 60) else "offline")

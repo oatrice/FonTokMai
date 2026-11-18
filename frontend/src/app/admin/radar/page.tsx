@@ -422,7 +422,7 @@ export default function AdminRadarPage() {
       if (res.ok && data.status === "ok") {
         if (data.summary) {
           setSyncSummary(data.summary);
-          setMessage(`✅ ซิงค์ภาพเรดาร์สดสำเร็จ: ${data.summary.succeeded}/${data.summary.total} สถานี (${data.summary.duration_s}s)`);
+          setMessage("");
         } else {
           setMessage("✅ ซิงค์ภาพเรดาร์ล่าสุดจาก TMD สำเร็จแล้ว ข้อมูลสถานะถูกอัปเดตเรียบร้อย");
         }
@@ -950,7 +950,7 @@ export default function AdminRadarPage() {
         </div>
 
         {/* Message Banner */}
-        {message && (
+        {message && !syncSummary && (
           <div className={`p-4 rounded-2xl border font-medium text-sm ${
             message.startsWith("✅") ? "bg-emerald-950/40 border-emerald-800 text-emerald-300" : "bg-rose-950/40 border-rose-800 text-rose-300"
           }`}>
@@ -1145,7 +1145,24 @@ export default function AdminRadarPage() {
                           : seg.status === "offline"
                           ? "bg-rose-500 hover:bg-rose-400"
                           : "bg-slate-800 hover:bg-slate-700";
-                      const title = `${seg.start_time.slice(11, 16)} - ${seg.status} (${seg.latency_minutes !== null && seg.latency_minutes !== undefined ? `${seg.latency_minutes}m latency` : "no data"})`;
+
+                      const dStart = new Date(seg.start_time);
+                      const dEnd = new Date(seg.end_time);
+                      const pad = (n: number) => n.toString().padStart(2, "0");
+                      const timeStr = !isNaN(dStart.getTime()) && !isNaN(dEnd.getTime())
+                        ? `${pad(dStart.getHours())}:${pad(dStart.getMinutes())} - ${pad(dEnd.getHours())}:${pad(dEnd.getMinutes())} น.`
+                        : `${seg.start_time.slice(11, 16)} น.`;
+
+                      let statusLabel = "ไม่มีข้อมูล";
+                      if (seg.status === "online") {
+                        statusLabel = `พร้อมใช้งาน (หน่วง ${seg.latency_minutes ?? 0}m)`;
+                      } else if (seg.status === "delayed") {
+                        statusLabel = `ล่าช้า (${seg.latency_minutes ?? 0}m)`;
+                      } else if (seg.status === "offline") {
+                        statusLabel = `ขัดข้อง (${seg.latency_minutes !== null && seg.latency_minutes !== undefined ? `${seg.latency_minutes}m` : ">60m"})`;
+                      }
+
+                      const title = `${timeStr} • ${statusLabel}`;
                       return (
                         <div
                           key={seg.bucket_index}
