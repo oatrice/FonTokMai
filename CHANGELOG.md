@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Radar Frames WebP Proxy & Caching Endpoint (#354)**:
+  - Added REST endpoint `GET /api/v1/radar/stations/{station_code}/frames` returning metadata and WebP URLs for the latest 6 consecutive radar frames with `Cache-Control: public, max-age=300`.
+  - Added image proxy endpoint `GET /api/v1/radar/stations/{station_code}/frames/{frame_id}.webp` streaming high-performance WebP images with in-memory LRU caching and HTTP cache headers.
+  - Upgraded TMD radar caching pipeline (`TMDCacheMixin`) to compress raw radar frames into WebP format (>60% bandwidth reduction compared to raw TMD JPG/PNG).
+  - Added Pydantic schemas `RadarFrameItem` and `RadarFramesResponse` in `app/schemas/radar.py` with full OpenAPI documentation support.
+- **Vercel Dual Deployment in GitLab CI**:
+  - Added `deploy_vercel` job in `.gitlab-ci.yml` supporting Vercel CLI deployments for `dev`, `staging`, and `main` (`--prod`).
+  - Configured project-level variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` with automatic token checking.
 - **Live TMD Radar Sync Result Summary & Progress (#360)**:
   - Updated `fetch_tmd_radar_routine()` in `backend/app/scheduler_tasks.py` to record per-station execution outcomes and return a comprehensive summary dictionary (`total`, `succeeded`, `failed`, `duration_s`, `stations`).
   - Updated `POST /api/v1/admin/radar/sync` in `backend/app/routers/admin_radar.py` to return the execution summary payload.

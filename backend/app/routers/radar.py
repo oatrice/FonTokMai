@@ -1,9 +1,11 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Response, HTTPException, Query
 from datetime import datetime, timezone
 from app.services.tmd_radar_registry import radar_registry
 from app.services.tmd_radar_config import STATIONS
 from app.dependencies import get_repo_context
 from app.database import AsyncSessionLocal
+from app.schemas.radar import RadarFramesResponse
+from app.services.radar_frame_service import RadarFrameService
 import logging
 
 logger = logging.getLogger(__name__)
@@ -104,27 +106,6 @@ async def get_radar_stations():
         return {"stations": station_statuses, "error": "Partial data — DB unavailable", "partial": True}
 
     return {"stations": station_statuses}
-
-
-@router.get("/stations/{station_code}/frames")
-async def get_radar_station_frames(station_code: str):
-    """
-    Get 6-frame loop metadata with verified OCR timestamps for a specific radar station.
-    Mobile clients (Android/iOS) consume this endpoint to obtain verified timestamps without
-    running on-device OCR.
-    """
-    async with AsyncSessionLocal() as session:
-        all_stations = await radar_registry.get_all_stations(session)
-    if station_code not in STATIONS and station_code not in all_stations:
-        raise HTTPException(status_code=404, detail=f"Unknown radar station: {station_code}")
-
-    async with get_repo_context() as repo:
-        frames = await repo.get_radar_frames(station_code)
-
-    return {
-        "station_code": station_code,
-        "frames": frames
-    }
 
 
 @router.get("/clusters")
@@ -359,3 +340,65 @@ async def get_radar_cloud_clusters():
         "source": source,
         "is_mock": source != "live_cache",
     }
+
+
+@router.get("/stations/{station_code}/frames", response_model=RadarFramesResponse)
+async def get_station_radar_frames(
+    station_code: str,
+    response: Response,
+    limit: int = Query(6, ge=1, le=12, description="Maximum number of consecutive frames to return")
+):
+    """
+    Get latest consecutive processed radar frames for a given station.
+    Frames are sorted chronologically and served as lightweight WebP links with Cache-Control.
+    """
+    frame_service = RadarFrameService()
+    station_name, frames = await frame_service.get_station_frames(station_code=station_code, limit=limit)
+    if station_name is None:
+        raise HTTPException(status_code=404, detail=f"Radar station '{station_code}' not found")
+
+    response.headers["Cache-Control"] = "public, max-age=300"
+
+    updated_at = frames[-1]["timestamp_iso"] if frames else datetime.now(timezone.utc).isoformat()
+    status = "ok" if frames else "no_frames"
+
+    return {
+        "station_code": station_code,
+        "station_name": station_name,
+        "updated_at": updated_at,
+        "count": len(frames),
+        "frames": frames,
+        "status": status,
+    }
+
+
+@router.get("/stations/{station_code}/frames/{frame_id}.webp")
+async def get_station_radar_frame_webp(
+    station_code: str,
+    frame_id: str,
+    response: Response
+):
+    """
+    Stream a single radar frame converted to optimized WebP format.
+    `frame_id` can be a Unix epoch timestamp (e.g. `1731682800`) or `latest`.
+    """
+    frame_service = RadarFrameService()
+    result = await frame_service.get_frame_webp(station_code=station_code, timestamp_str=frame_id)
+    if not result:
+        raise HTTPException(status_code=404, detail=f"Frame '{frame_id}' not found for station '{station_code}'")
+
+    webp_bytes, ts = result
+
+    # Immutable or long-lived caching for specific timestamps, 5 minutes for 'latest'
+    if frame_id == "latest":
+        cache_control = "public, max-age=300"
+    else:
+        cache_control = "public, max-age=86400, immutable"
+
+    headers = {
+        "Cache-Control": cache_control,
+        "ETag": f'"{station_code}-{ts}"',
+        "Content-Length": str(len(webp_bytes)),
+    }
+    return Response(content=webp_bytes, media_type="image/webp", headers=headers)
+
