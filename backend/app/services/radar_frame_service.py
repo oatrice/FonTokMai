@@ -149,6 +149,11 @@ class RadarFrameService:
 
             item_idx = f["index"] if ("index" in f and f["index"] is not None) else idx
 
+            # Try to populate file_size_bytes from cache or memory cache
+            file_size = f.get("file_size_bytes")
+            if file_size is None and f"{station_code}_{ts}" in _webp_memory_cache:
+                file_size = len(_webp_memory_cache[f"{station_code}_{ts}"])
+
             formatted_frames.append({
                 "index": item_idx,
                 "timestamp": ts,
@@ -157,8 +162,7 @@ class RadarFrameService:
                 "epoch_millis": epoch_ms,
                 "is_verified": bool(f.get("is_verified", True)),
                 "url": url,
-                "content_type": f.get("content_type", "image/webp"),
-                "file_size_bytes": f.get("file_size_bytes"),
+                "file_size_bytes": file_size,
                 "width": f.get("width", 728),
                 "height": f.get("height", 728),
             })

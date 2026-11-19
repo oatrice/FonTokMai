@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.77.7] - 2026-11-19
+
+### Added
+- **OCR.space Global Rate-Limit Cooldown & Circuit Breaker (#361)**:
+  - Added in-memory global circuit breaker in `OCRService` (`_cooldown_until`) to immediately bypass doomed OCR requests upon receiving HTTP 429 (Too Many Requests).
+  - Automatically parses `Retry-After` response header or applies configurable cooldown (`OCR_SPACE_COOLDOWN_SECONDS`, default 900s).
+  - Bypasses external HTTP calls during active cooldown, instantly falling back to default interval timestamps without server log spam.
+  - Added unit tests in `backend/tests/test_ocr_service.py` covering cooldown trigger, bypass verification, and expiration behavior.
+- **RadarFrameItem Schema Consolidation & file_size_bytes Population (#362)**:
+  - Standardized on `timestamp_iso` as canonical ISO 8601 UTC timestamp in `RadarFrameItem`, preserving `timestamp_utc` as deprecated alias.
+  - Removed redundant `content_type` field from `RadarFrameItem` and `RadarFrameService`.
+  - Populated `file_size_bytes` with actual WebP frame byte lengths recorded at conversion time in `TMDCacheMixin` (`update_radar_cache`).
+  - Added unit tests in `backend/tests/test_radar_frames.py` asserting schema consolidation and non-null `file_size_bytes`.
+
 ### Added
 - **Radar Frames WebP Proxy & Caching Endpoint (#354)**:
   - Added REST endpoint `GET /api/v1/radar/stations/{station_code}/frames` returning metadata and WebP URLs for the latest 6 consecutive radar frames with `Cache-Control: public, max-age=300`.
