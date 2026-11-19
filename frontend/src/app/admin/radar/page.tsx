@@ -85,6 +85,14 @@ interface StationTimeline {
   segments: StationTimelineSegment[];
 }
 
+interface SyncSummary {
+  total: number;
+  succeeded: number;
+  failed: number;
+  duration_s: number;
+  stations: Record<string, string>;
+}
+
 export default function AdminRadarPage() {
   const [stations, setStations] = useState<Station[]>([]);
   const [stationStatuses, setStationStatuses] = useState<StationStatusInfo[]>([]);
@@ -93,6 +101,13 @@ export default function AdminRadarPage() {
   const [loading, setLoading] = useState<boolean>(false);
   const [tableLoading, setTableLoading] = useState<boolean>(true);
   const [syncingLive, setSyncingLive] = useState<boolean>(false);
+  const [syncSummary, setSyncSummary] = useState<SyncSummary | null>(null);
+  const [hoveredTimelineSlot, setHoveredTimelineSlot] = useState<{
+    stationCode: string;
+    timeStr: string;
+    status: string;
+    statusLabel: string;
+  } | null>(null);
   const [message, setMessage] = useState<string>("");
   const [lastRefreshed, setLastRefreshed] = useState<Date>(new Date());
   const [isMounted, setIsMounted] = useState(false);
@@ -371,9 +386,10 @@ export default function AdminRadarPage() {
     fetchAllData();
   }, [fetchAllData]);
 
-  // Trigger immediate live TMD radar sync
+  // Trigger immediate live TMD radar sync (Issue #360)
   const handleSyncLiveRadar = async () => {
     setSyncingLive(true);
+    setSyncSummary(null);
     setMessage("⏳ กำลังสั่งการให้ระบบดึงภาพเรดาร์สดล่าสุดจาก TMD ทุกสถานี...");
     try {
       const res = await fetch("/api/admin/radar/sync", {
@@ -381,7 +397,12 @@ export default function AdminRadarPage() {
       });
       const data = await res.json();
       if (res.ok && data.status === "ok") {
-        setMessage("✅ ซิงค์ภาพเรดาร์ล่าสุดจาก TMD สำเร็จแล้ว ข้อมูลสถานะถูกอัปเดตเรียบร้อย");
+        if (data.summary) {
+          setSyncSummary(data.summary);
+          setMessage("");
+        } else {
+          setMessage("✅ ซิงค์ภาพเรดาร์ล่าสุดจาก TMD สำเร็จแล้ว ข้อมูลสถานะถูกอัปเดตเรียบร้อย");
+        }
         await fetchAllData();
       } else {
         setMessage(`⚠️ ไม่สามารถซิงค์ภาพได้: ${data.message || "Unknown error"}`);
@@ -834,6 +855,7 @@ export default function AdminRadarPage() {
   // Filtered stations for display (hiding kkn120 from primary views as requested)
   const displayStations = useMemo(() => stations.filter((s) => s.code !== "kkn120"), [stations]);
   const displayStatuses = useMemo(() => stationStatuses.filter((s) => s.code !== "kkn120"), [stationStatuses]);
+  const displayTimelines = useMemo(() => timelines.filter((tl) => tl.code !== "kkn120"), [timelines]);
 
   // KPI Metrics (based on primary nationwide stations)
   const onlineCount = displayStatuses.filter((st) => st.status === "online").length;
@@ -906,11 +928,44 @@ export default function AdminRadarPage() {
         </div>
 
         {/* Message Banner */}
-        {message && (
+        {message && !syncSummary && (
           <div className={`p-4 rounded-2xl border font-medium text-sm ${
             message.startsWith("✅") ? "bg-emerald-950/40 border-emerald-800 text-emerald-300" : "bg-rose-950/40 border-rose-800 text-rose-300"
           }`}>
             {message}
+          </div>
+        )}
+
+        {/* Sync Result Summary Banner (Issue #360) */}
+        {syncSummary && (
+          <div className="p-4 rounded-2xl border border-sky-800/60 bg-sky-950/40 backdrop-blur shadow-xl text-sm flex flex-col gap-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="text-base">📡</span>
+                <span className="font-bold text-sky-200">
+                  สรุปผลการซิงค์ภาพสด TMD: {syncSummary.succeeded} / {syncSummary.total} สถานีสำเร็จ
+                </span>
+                <span className="text-xs text-sky-400 font-mono">({syncSummary.duration_s}s)</span>
+              </div>
+              <button
+                onClick={() => setSyncSummary(null)}
+                className="text-slate-400 hover:text-white text-xs px-2 py-1 rounded bg-slate-800/50 hover:bg-slate-800 transition-colors"
+              >
+                ✕ ปิด
+              </button>
+            </div>
+            {syncSummary.failed > 0 && (
+              <div className="text-xs text-rose-300 flex items-center gap-2 flex-wrap">
+                <span className="font-semibold">⚠️ พบสถานีขัดข้อง ({syncSummary.failed}):</span>
+                {Object.entries(syncSummary.stations)
+                  .filter(([_, st]) => st !== "ok")
+                  .map(([code, err]) => (
+                    <span key={code} className="bg-rose-950/60 border border-rose-800/60 px-2 py-0.5 rounded font-mono text-[11px]" title={err}>
+                      {code}
+                    </span>
+                  ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -996,7 +1051,7 @@ export default function AdminRadarPage() {
               </p>
             </div>
             {/* Legend */}
-            <div className="flex items-center gap-3 text-[11px] text-slate-400">
+            <div className="flex items-center gap-3 text-[11px] text-slate-400 flex-wrap">
               <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" /> พร้อมใช้งาน (&le;30m)</span>
               <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block" /> ล่าช้า (31-60m)</span>
               <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block" /> ขัดข้อง (&gt;60m)</span>
@@ -1004,45 +1059,94 @@ export default function AdminRadarPage() {
             </div>
           </div>
 
-          {timelines.length === 0 ? (
+          {displayTimelines.length === 0 ? (
             <div className="text-center py-6 text-xs text-slate-500">
               {tableLoading ? "กำลังโหลดข้อมูลประวัติความพร้อมของสถานี..." : "ยังไม่มีข้อมูลประวัติการตรวจสุขภาพสถานีในช่วง 24 ชั่วโมงที่ผ่านมา"}
             </div>
           ) : (
             <div className="space-y-3 mt-4">
-              {timelines.map((tl) => (
+              {displayTimelines.map((tl) => (
                 <div key={tl.code} className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3">
                   <div className="flex items-center justify-between text-xs mb-2">
                     <span className="font-semibold text-slate-200">
                       {tl.name} <span className="text-slate-500 font-mono text-[11px]">({tl.code})</span>
                     </span>
-                    <span className="text-[11px] font-mono font-medium text-slate-400">
-                      {tl.uptime_percentage !== null && tl.uptime_percentage !== undefined ? (
-                        <span className={tl.uptime_percentage >= 90 ? "text-emerald-400" : (tl.uptime_percentage >= 70 ? "text-amber-400" : "text-rose-400")}>
-                          {tl.uptime_percentage}% Uptime
+                    {hoveredTimelineSlot && hoveredTimelineSlot.stationCode === tl.code ? (
+                      <span className="text-[11px] font-mono font-medium text-slate-100 flex items-center gap-1.5 bg-slate-900 px-2 py-0.5 rounded border border-slate-700/80 shadow-md">
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            hoveredTimelineSlot.status === "online"
+                              ? "bg-emerald-400"
+                              : hoveredTimelineSlot.status === "delayed"
+                              ? "bg-amber-400"
+                              : hoveredTimelineSlot.status === "offline"
+                              ? "bg-rose-400"
+                              : "bg-slate-500"
+                          }`}
+                        />
+                        <span className="font-bold text-sky-300">{hoveredTimelineSlot.timeStr}</span>
+                        <span className="text-slate-300">• {hoveredTimelineSlot.statusLabel}</span>
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-mono font-medium text-slate-400 flex items-center gap-1.5">
+                        {tl.uptime_percentage !== null && tl.uptime_percentage !== undefined ? (
+                          <span className={tl.uptime_percentage >= 90 ? "text-emerald-400" : (tl.uptime_percentage >= 70 ? "text-amber-400" : "text-rose-400")}>
+                            {tl.uptime_percentage}% Uptime
+                          </span>
+                        ) : (
+                          <span className="text-slate-500">N/A</span>
+                        )}
+                        <span className="text-[10px] text-slate-500 font-normal">
+                          ({tl.total_polls}/96 ช่วง)
                         </span>
-                      ) : (
-                        <span className="text-slate-500">N/A</span>
-                      )}
-                    </span>
+                      </span>
+                    )}
                   </div>
                   {/* Segmented Timeline Bar (96 segments) */}
-                  <div className="flex items-center gap-[1.5px] h-3 w-full bg-slate-900/80 rounded overflow-hidden p-0.5">
+                  <div
+                    onMouseLeave={() => setHoveredTimelineSlot(null)}
+                    className="flex items-center gap-[1.5px] h-3.5 w-full bg-slate-900/80 rounded p-0.5"
+                  >
                     {(tl.segments ?? []).map((seg) => {
                       const bgClass =
                         seg.status === "online"
-                          ? "bg-emerald-500 hover:bg-emerald-400"
+                          ? "bg-emerald-500 hover:bg-emerald-300"
                           : seg.status === "delayed"
-                          ? "bg-amber-500 hover:bg-amber-400"
+                          ? "bg-amber-500 hover:bg-amber-300"
                           : seg.status === "offline"
-                          ? "bg-rose-500 hover:bg-rose-400"
-                          : "bg-slate-800 hover:bg-slate-700";
-                      const title = `${seg.start_time.slice(11, 16)} - ${seg.status} (${seg.latency_minutes !== null && seg.latency_minutes !== undefined ? `${seg.latency_minutes}m latency` : "no data"})`;
+                          ? "bg-rose-500 hover:bg-rose-300"
+                          : "bg-slate-800 hover:bg-slate-600";
+
+                      const dStart = new Date(seg.start_time);
+                      const dEnd = new Date(seg.end_time);
+                      const pad = (n: number) => n.toString().padStart(2, "0");
+                      const timeStr = !isNaN(dStart.getTime()) && !isNaN(dEnd.getTime())
+                        ? `${pad(dStart.getHours())}:${pad(dStart.getMinutes())} - ${pad(dEnd.getHours())}:${pad(dEnd.getMinutes())} น.`
+                        : `${seg.start_time.slice(11, 16)} น.`;
+
+                      let statusLabel = "ไม่มีข้อมูล";
+                      if (seg.status === "online") {
+                        statusLabel = `พร้อมใช้งาน (หน่วง ${seg.latency_minutes ?? 0}m)`;
+                      } else if (seg.status === "delayed") {
+                        statusLabel = `ล่าช้า (${seg.latency_minutes ?? 0}m)`;
+                      } else if (seg.status === "offline") {
+                        statusLabel = `ขัดข้อง (${seg.latency_minutes !== null && seg.latency_minutes !== undefined ? `${seg.latency_minutes}m` : ">60m"})`;
+                      }
+
+                      const title = `${timeStr} • ${statusLabel}`;
                       return (
                         <div
                           key={seg.bucket_index}
                           title={title}
-                          className={`flex-1 h-full rounded-[1px] transition-colors cursor-pointer ${bgClass}`}
+                          onMouseEnter={() =>
+                            setHoveredTimelineSlot({
+                              stationCode: tl.code,
+                              timeStr,
+                              status: seg.status,
+                              statusLabel,
+                            })
+                          }
+                          className={`flex-1 h-full rounded-[1px] transition-all cursor-pointer hover:scale-y-125 origin-center ${bgClass}`}
                         />
                       );
                     })}

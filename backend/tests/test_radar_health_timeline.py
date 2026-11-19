@@ -248,3 +248,124 @@ async def test_health_timeline_segmented_statuses(client):
     assert "offline" in statuses
     assert "no_data" in statuses
     assert kkn["uptime_percentage"] is not None
+
+
+@pytest.mark.asyncio
+async def test_health_timeline_reconciles_stale_cache_as_offline(client):
+    """If cache is stale (>60m), current bucket and subsequent segments evaluate to offline, avoiding 100% false uptime."""
+    ac, session_factory = client
+    now = datetime.now(timezone.utc)
+    stale_ts = (now - timedelta(hours=5)).timestamp()
+
+    async with session_factory() as session:
+        station = RadarStationModel(
+            code="cmp",
+            name="Chumphon (240km)",
+            static_image_url="http://example.com/cmp.png",
+            center_lat=10.5,
+            center_lng=99.1,
+            lat_max=12.5,
+            lat_min=8.5,
+            lng_min=97.0,
+            lng_max=101.0,
+            is_active=1
+        )
+        session.add(station)
+
+        repo = SQLiteLocationRepository(session)
+        # Put 1 old health record from 5 hours ago (when it was online)
+        await repo.persist_health_record(
+            station_code="cmp",
+            polled_at=now - timedelta(hours=5),
+            latency_minutes=5,
+            status="online"
+        )
+        # Put stale cache from 5 hours ago
+        await repo.set_latest_radar_cache(
+            station_code="cmp",
+            frames=[{"url": "http://example.com/frame.png", "timestamp": stale_ts}],
+            last_gif_fallback_time=0.0
+        )
+        await session.commit()
+
+    res = await ac.get("/api/v1/admin/radar/health-timeline?station_code=cmp")
+    assert res.status_code == 200
+    data = res.json()
+    cmp_st = data["stations"][0]
+
+    # Present bucket (index 95) MUST be offline because frame is 5h old (>60m)
+    assert cmp_st["segments"][-1]["status"] == "offline"
+    # Uptime percentage MUST NOT be 100%
+    assert cmp_st["uptime_percentage"] < 50.0
+
+
+@pytest.mark.asyncio
+async def test_health_timeline_disabled_cmi240(client):
+    """cmi240 is permanently disabled by TMD and should evaluate to offline with 0% uptime."""
+    ac, session_factory = client
+
+    async with session_factory() as session:
+        station = RadarStationModel(
+            code="cmi240",
+            name="Chiang Mai (240km)",
+            static_image_url="http://example.com/cmi.png",
+            center_lat=18.8,
+            center_lng=98.9,
+            lat_max=20.0,
+            lat_min=17.0,
+            lng_min=97.0,
+            lng_max=100.0,
+            is_active=1
+        )
+        session.add(station)
+        await session.commit()
+
+    res = await ac.get("/api/v1/admin/radar/health-timeline?station_code=cmi240")
+    assert res.status_code == 200
+    data = res.json()
+    cmi = data["stations"][0]
+
+    assert cmi["segments"][-1]["status"] == "offline"
+    assert cmi["uptime_percentage"] == 0.0
+
+
+@pytest.mark.asyncio
+async def test_health_timeline_evaluates_delayed_cache_as_delayed(client):
+    """If cache latency is 45m (31-60m), current bucket MUST evaluate to delayed (amber), NOT offline (red)."""
+    ac, session_factory = client
+    now = datetime.now(timezone.utc)
+    delayed_ts = (now - timedelta(minutes=45)).timestamp()
+
+    async with session_factory() as session:
+        station = RadarStationModel(
+            code="hyi",
+            name="Hat Yai (240km)",
+            static_image_url="http://example.com/hyi.png",
+            center_lat=7.0,
+            center_lng=100.5,
+            lat_max=9.0,
+            lat_min=5.0,
+            lng_min=98.0,
+            lng_max=102.0,
+            is_active=1
+        )
+        session.add(station)
+
+        repo = SQLiteLocationRepository(session)
+        # Put cache from 45 min ago
+        await repo.set_latest_radar_cache(
+            station_code="hyi",
+            frames=[{"url": "http://example.com/hyi.png", "timestamp": delayed_ts}],
+            last_gif_fallback_time=0.0
+        )
+        await session.commit()
+
+    res = await ac.get("/api/v1/admin/radar/health-timeline?station_code=hyi")
+    assert res.status_code == 200
+    data = res.json()
+    hyi = data["stations"][0]
+
+    # Present bucket MUST evaluate to "delayed", not "offline"
+    assert hyi["segments"][-1]["status"] == "delayed"
+
+
