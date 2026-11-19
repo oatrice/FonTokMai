@@ -102,8 +102,6 @@ export default function AdminRadarPage() {
   const [tableLoading, setTableLoading] = useState<boolean>(true);
   const [syncingLive, setSyncingLive] = useState<boolean>(false);
   const [syncSummary, setSyncSummary] = useState<SyncSummary | null>(null);
-  const [timelineRefreshing, setTimelineRefreshing] = useState<boolean>(false);
-  const [autoRefreshTimeline, setAutoRefreshTimeline] = useState<boolean>(false);
   const [hoveredTimelineSlot, setHoveredTimelineSlot] = useState<{
     stationCode: string;
     timeStr: string;
@@ -387,33 +385,6 @@ export default function AdminRadarPage() {
   useEffect(() => {
     fetchAllData();
   }, [fetchAllData]);
-
-  // Dedicated Timeline Refresh (Issue #359)
-  const fetchTimelineOnly = useCallback(async () => {
-    setTimelineRefreshing(true);
-    try {
-      const res = await fetch("/api/admin/radar/health-timeline");
-      if (res.ok) {
-        const tlData = await res.json();
-        if (tlData && tlData.stations) {
-          setTimelines(tlData.stations);
-        }
-      }
-    } catch (err) {
-      console.error("Failed to refresh timeline:", err);
-    } finally {
-      setTimelineRefreshing(false);
-    }
-  }, []);
-
-  // Auto-refresh timeline polling every 60s (Issue #359)
-  useEffect(() => {
-    if (!autoRefreshTimeline) return;
-    const interval = setInterval(() => {
-      fetchTimelineOnly();
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [autoRefreshTimeline, fetchTimelineOnly]);
 
   // Trigger immediate live TMD radar sync (Issue #360)
   const handleSyncLiveRadar = async () => {
@@ -1079,40 +1050,12 @@ export default function AdminRadarPage() {
                 ติดตามความเสถียรของสถานีเรดาร์ทั่วประเทศในแต่ละช่วงเวลา 15 นาที (96 ช่วงย้อนหลัง)
               </p>
             </div>
-            {/* Controls: Legend & Dedicated Timeline Refresh (Issue #359) */}
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-              {/* Legend */}
-              <div className="flex items-center gap-3 text-[11px] text-slate-400 flex-wrap">
-                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" /> พร้อมใช้งาน (&le;30m)</span>
-                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block" /> ล่าช้า (31-60m)</span>
-                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block" /> ขัดข้อง (&gt;60m)</span>
-                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-slate-800 inline-block" /> ไม่มีข้อมูล</span>
-              </div>
-
-              {/* Dedicated Refresh & Auto-Refresh Controls */}
-              <div className="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-slate-800">
-                <button
-                  onClick={fetchTimelineOnly}
-                  disabled={timelineRefreshing}
-                  className="px-2.5 py-1 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white transition-all disabled:opacity-50 flex items-center gap-1.5 text-xs font-medium"
-                  title="รีเฟรชเฉพาะข้อมูลไทม์ไลน์ 24h"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 text-sky-400 ${timelineRefreshing ? "animate-spin" : ""}`} />
-                  <span>{timelineRefreshing ? "กำลังโหลด..." : "รีเฟรชไทม์ไลน์"}</span>
-                </button>
-                <button
-                  onClick={() => setAutoRefreshTimeline(!autoRefreshTimeline)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 border ${
-                    autoRefreshTimeline
-                      ? "bg-sky-500/20 text-sky-300 border-sky-500/40"
-                      : "text-slate-400 hover:text-slate-300 hover:bg-slate-800/60 border-transparent"
-                  }`}
-                  title="เปิด/ปิดการรีเฟรชไทม์ไลน์อัตโนมัติทุก 60 วินาที"
-                >
-                  <span className={`w-2 h-2 rounded-full ${autoRefreshTimeline ? "bg-sky-400 animate-pulse" : "bg-slate-600"}`} />
-                  <span>Auto 60s</span>
-                </button>
-              </div>
+            {/* Legend */}
+            <div className="flex items-center gap-3 text-[11px] text-slate-400 flex-wrap">
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" /> พร้อมใช้งาน (&le;30m)</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block" /> ล่าช้า (31-60m)</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block" /> ขัดข้อง (&gt;60m)</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-slate-800 inline-block" /> ไม่มีข้อมูล</span>
             </div>
           </div>
 
