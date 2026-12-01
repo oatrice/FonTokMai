@@ -1,6 +1,6 @@
 {
   "name": "frontend",
-  "version": "0.77.6",
+  "version": "0.78.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
