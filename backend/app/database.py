@@ -51,7 +51,8 @@ engine_kwargs = {
 if "postgresql+asyncpg://" in DATABASE_URL:
     engine_kwargs["connect_args"] = {
         "prepared_statement_cache_size": 0,
-        "statement_cache_size": 0
+        "statement_cache_size": 0,
+        "timeout": 5.0,
     }
 
 engine = create_async_engine(

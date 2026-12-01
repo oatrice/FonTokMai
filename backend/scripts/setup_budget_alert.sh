@@ -13,7 +13,7 @@
 #   CLOUD_RUN_URL           - Cloud Run service URL (auto-detected ถ้าไม่ได้กำหนด)
 # =============================================================================
 
-set -e
+set -eo pipefail
 
 # Load environment variables from .env file if it exists
 if [ -f ".env" ]; then
@@ -61,11 +61,11 @@ fi
 echo ""
 echo "🔑 Step 2: Granting Billing service account Pub/Sub publisher access..."
 
-BILLING_SA="serviceAccount:billing-export@system.gserviceaccount.com"
+BILLING_SA="serviceAccount:billing-budget-alert@system.gserviceaccount.com"
 gcloud pubsub topics add-iam-policy-binding "$PUBSUB_TOPIC" \
   --project="$PROJECT_ID" \
   --member="$BILLING_SA" \
-  --role="roles/pubsub.publisher" > /dev/null 2>&1 || true
+  --role="roles/pubsub.publisher" > /dev/null
 
 echo "  ✅ IAM binding set."
 
@@ -84,27 +84,32 @@ if [ -z "$CLOUD_RUN_URL" ]; then
     --format 'value(status.url)' 2>/dev/null || echo "")
 fi
 
+SUBSCRIPTION_NAME="${PUBSUB_SUBSCRIPTION_NAME:-billing-alerts-push-sub}"
+
 if [ -z "$CLOUD_RUN_URL" ]; then
   echo "  ⚠️  Could not detect Cloud Run URL. Skipping push subscription setup."
-  echo "     Run manually: gcloud pubsub subscriptions create billing-alerts-sub --topic=$PUBSUB_TOPIC --push-endpoint=<CLOUD_RUN_URL>/api/v1/internal/budget-alert"
+  echo "     Run manually: gcloud pubsub subscriptions create $SUBSCRIPTION_NAME --topic=$PUBSUB_TOPIC --push-endpoint=<CLOUD_RUN_URL>/api/v1/internal/budget-alert --expiration-period=never --project=$PROJECT_ID"
 else
   PUSH_ENDPOINT="${CLOUD_RUN_URL}/api/v1/internal/budget-alert"
-  SUBSCRIPTION_NAME="billing-alerts-sub"
 
   if gcloud pubsub subscriptions describe "$SUBSCRIPTION_NAME" --project="$PROJECT_ID" > /dev/null 2>&1; then
-    echo "  🔄 Subscription '$SUBSCRIPTION_NAME' exists. Updating push endpoint..."
+    echo "  🔄 Subscription '$SUBSCRIPTION_NAME' exists. Updating push endpoint and expiration policy..."
     gcloud pubsub subscriptions modify-push-config "$SUBSCRIPTION_NAME" \
       --project="$PROJECT_ID" \
       --push-endpoint="$PUSH_ENDPOINT"
+    gcloud pubsub subscriptions update "$SUBSCRIPTION_NAME" \
+      --project="$PROJECT_ID" \
+      --expiration-period=never
   else
     gcloud pubsub subscriptions create "$SUBSCRIPTION_NAME" \
       --project="$PROJECT_ID" \
       --topic="$PUBSUB_TOPIC" \
       --push-endpoint="$PUSH_ENDPOINT" \
       --ack-deadline=60 \
-      --message-retention-duration=10m
+      --message-retention-duration=10m \
+      --expiration-period=never
   fi
-  echo "  ✅ Push subscription configured → $PUSH_ENDPOINT"
+  echo "  ✅ Push subscription configured → $PUSH_ENDPOINT (expiration-period=never)"
 fi
 
 # ─────────────────────────────────────────────────────
@@ -163,18 +168,17 @@ gcloud run services add-iam-policy-binding "$SERVICE_NAME" \
   --project="$PROJECT_ID" \
   --region="$REGION" \
   --member="$PUBSUB_SA" \
-  --role="roles/run.invoker" > /dev/null 2>&1 || true
+  --role="roles/run.invoker" > /dev/null
 
 echo "  ✅ Cloud Run invoker permission granted to Pub/Sub SA."
 
 # ─────────────────────────────────────────────────────
-# 6. Grant Cloud Run Admin permission ให้ Cloud Run Runtime SA
-#    budget_webhook.py รัน `gcloud run services remove-iam-policy-binding`
-#    จากภายใน container เพื่อลบสิทธิ์ allUsers (ตัด public access)
-#    → ต้องการ roles/run.admin เพื่อจัดการ IAM policy บน service ได้
+# 6. Grant Cloud Run Admin & Cloud Scheduler Admin permissions ให้ Cloud Run Runtime SA
+#    budget_webhook.py เรียก Cloud Run IAM API (ลบสิทธิ์ allUsers)
+#    และ Cloud Scheduler REST API (pause jobs) จากภายใน container
 # ─────────────────────────────────────────────────────
 echo ""
-echo "🔑 Step 6: Granting Cloud Run runtime SA permission to update services..."
+echo "🔑 Step 6: Granting Cloud Run runtime SA permissions to update services and schedulers..."
 
 RUNTIME_SA="cloud-run-runtime@${PROJECT_ID}.iam.gserviceaccount.com"
 
@@ -183,19 +187,26 @@ gcloud run services add-iam-policy-binding "$SERVICE_NAME" \
   --region="$REGION" \
   --project="$PROJECT_ID" \
   --member="serviceAccount:${RUNTIME_SA}" \
-  --role="roles/run.admin" > /dev/null 2>&1 || true
+  --role="roles/run.admin" > /dev/null
 
-echo "  ✅ roles/run.admin granted to ${RUNTIME_SA} for service ${SERVICE_NAME}"
-echo "  ℹ️  This allows budget_webhook.py to revoke public access via gcloud CLI inside container."
+# Grant roles/cloudscheduler.admin at project level so budget_webhook.py can pause jobs
+gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member="serviceAccount:${RUNTIME_SA}" \
+  --role="roles/cloudscheduler.admin" > /dev/null
+
+echo "  ✅ roles/run.admin and roles/cloudscheduler.admin granted to ${RUNTIME_SA}"
+echo "  ℹ️  This allows budget_webhook.py to revoke public access and pause Cloud Scheduler jobs."
 
 echo ""
 echo "=================================================="
 echo "🎉 Budget Alert Setup Complete!"
 echo "   Topic: projects/$PROJECT_ID/topics/$PUBSUB_TOPIC"
+echo "   Subscription: $SUBSCRIPTION_NAME (expiration-period=never)"
 echo "   Budget: ${BUDGET_AMOUNT} THB/month"
 echo "   Thresholds: 80% (warning) + 100% (shutdown trigger)"
 echo ""
 echo "   IAM Summary:"
-echo "   • Pub/Sub SA         → roles/run.invoker     (push message to Cloud Run)"
-echo "   • cloud-run-runtime  → roles/run.admin       (revoke public access)"
+echo "   • Pub/Sub SA         → roles/run.invoker          (push message to Cloud Run)"
+echo "   • cloud-run-runtime  → roles/run.admin            (revoke public access)"
+echo "   • cloud-run-runtime  → roles/cloudscheduler.admin (pause Cloud Scheduler jobs)"
 echo "=================================================="

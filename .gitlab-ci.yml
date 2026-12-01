@@ -390,19 +390,34 @@ auto_git_tag:
   script:
     - VERSION=$(cat VERSION | tr -d '\r\n')
     - TAG_NAME="v${VERSION}"
+    - |
+      if [ -n "$CI_GITLAB_TOKEN" ]; then
+        AUTH_HEADER="PRIVATE-TOKEN: $CI_GITLAB_TOKEN"
+      elif [ -n "$GITLAB_TOKEN" ]; then
+        AUTH_HEADER="PRIVATE-TOKEN: $GITLAB_TOKEN"
+      else
+        AUTH_HEADER="JOB-TOKEN: $CI_JOB_TOKEN"
+      fi
     - echo "🏷️ Checking if Git tag ${TAG_NAME} exists..."
     - |
-      TAG_EXISTS=$(curl -s --header "PRIVATE-TOKEN: ${GITLAB_TOKEN:-$CI_JOB_TOKEN}" \
+      TAG_EXISTS=$(curl -s --header "$AUTH_HEADER" \
         "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/repository/tags/${TAG_NAME}" | grep -o '"name":' || true)
       if [ -n "$TAG_EXISTS" ]; then
         echo "ℹ️ Tag ${TAG_NAME} already exists on GitLab. Skipping auto-tagging."
       else
         echo "🚀 Creating Git Tag ${TAG_NAME} for commit ${CI_COMMIT_SHA}..."
-        RESPONSE=$(curl -s --request POST \
-          --header "PRIVATE-TOKEN: ${GITLAB_TOKEN:-$CI_JOB_TOKEN}" \
+        HTTP_STATUS=$(curl -s -o /tmp/tag_response.json -w "%{http_code}" --request POST \
+          --header "$AUTH_HEADER" \
           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/repository/tags?tag_name=${TAG_NAME}&ref=${CI_COMMIT_SHA}&message=Release%20${TAG_NAME}")
+        RESPONSE=$(cat /tmp/tag_response.json)
+        echo "GitLab API HTTP Status: $HTTP_STATUS"
         echo "GitLab API Response: $RESPONSE"
-        echo "✅ Created Git Tag ${TAG_NAME} successfully!"
+        if [ "$HTTP_STATUS" -eq 201 ]; then
+          echo "✅ Created Git Tag ${TAG_NAME} successfully!"
+        else
+          echo "❌ Failed to create Git Tag ${TAG_NAME} (HTTP $HTTP_STATUS)"
+          exit 1
+        fi
       fi
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
