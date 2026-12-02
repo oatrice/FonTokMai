@@ -45,6 +45,14 @@ def test_extract_timestamp_parses_dotted_seconds():
     assert ts == int(datetime(2026, 12, 2, 14, 30, 0, tzinfo=timezone.utc).timestamp())
 
 
+def test_extract_timestamp_rejects_future_year():
+    from app.services.ocr_service import OCRService
+
+    svc = OCRService()
+    # Issue #370: a misread year (2036) must not poison the station cache.
+    assert svc._extract_timestamp_from_text("1997KKN 01.12.2036 05:00:00 CMax Intensity") is None
+
+
 def test_parse_html_timestamp_allows_space_after_v_equals():
     from app.services.tmd_radar_processor import TMDRadarProcessor
 
@@ -243,6 +251,57 @@ async def test_gif_fallback_saves_frames_and_ocrs_only_newest(monkeypatch):
     # The page timestamp is authoritative: no OCR round-trip in the fallback path.
     assert _FakeOCR.calls == 0
     assert processor.save_polled_frame.await_count == 6
+
+
+@pytest.mark.asyncio
+async def test_future_dated_cache_entry_is_dropped(monkeypatch):
+    from app.services.tmd_radar_processor import TMDRadarProcessor
+
+    processor = TMDRadarProcessor("kkn240")
+
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    loop_ts = datetime.fromtimestamp(now_ts, timezone.utc).replace(second=0, microsecond=0)
+    frames = [np.zeros((800, 800, 3), dtype=np.uint8) for _ in range(6)]
+
+    poisoned = {"url": "radar/kkn240/old.webp", "timestamp": now_ts + 315_000_000}
+    repo = MagicMock()
+    repo.get_latest_radar_cache = AsyncMock(
+        return_value={"frames": [poisoned], "last_gif_fallback_time": 0.0}
+    )
+    repo.get_system_settings = AsyncMock(return_value={"enable_gif_fallback": True})
+    repo.set_latest_radar_cache = AsyncMock()
+    repo.persist_radar_frames = AsyncMock()
+    repo.persist_health_record = AsyncMock()
+    repo.get_radar_timestamp_cache = AsyncMock(return_value=None)
+    repo.set_radar_timestamp_cache = AsyncMock()
+
+    @asynccontextmanager
+    async def fake_repo_context():
+        yield repo
+
+    monkeypatch.setattr("app.services.ocr_service.OCRService", _FakeOCR)
+    monkeypatch.setattr("app.dependencies.get_repo_context", fake_repo_context)
+    monkeypatch.setattr(
+        "app.dependencies.get_http_client",
+        lambda: MagicMock(get=AsyncMock(side_effect=Exception("offline"))),
+    )
+    monkeypatch.setattr(processor, "fetch_latest_image_bytes", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        processor,
+        "fetch_loop_gif_and_extract_frames",
+        AsyncMock(return_value=(frames, loop_ts, b"GIF89a")),
+    )
+    monkeypatch.setattr(processor, "save_polled_frame", AsyncMock(return_value="radar/x.webp"))
+    monkeypatch.setattr(processor, "cleanup_old_frames", AsyncMock(return_value=0))
+    # Ignore any throttle state left by other tests.
+    TMDRadarProcessor._last_cleanup_run.clear()
+
+    await processor.update_radar_cache(force=False)
+
+    saved_frames = repo.set_latest_radar_cache.await_args.kwargs["frames"]
+    assert saved_frames, "expected frames to be written"
+    assert all(f["timestamp"] <= now_ts + 300 for f in saved_frames)
+    assert all(f["url"] != poisoned["url"] for f in saved_frames)
 
 
 @pytest.mark.asyncio

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.3] - 2026-12-03
+
+### Fixed
+- **Future-dated radar frames (#370)**: OCR now ignores timestamps more than 24 hours ahead (a misread year such as 2036 falls back to the TMD page timestamp), and `update_radar_cache` drops future-dated frames from the station cache so a station can no longer be pinned online forever.
+
 ## [0.81.2] - 2026-12-02
 
 ### Fixed
