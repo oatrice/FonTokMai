@@ -1,7 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { backendBaseUrl, requireAdminApi } from "@/lib/admin-api";
 
-export async function GET() {
-  const backendUrl = process.env.BACKEND_URL || "http://127.0.0.1:8000";
+export async function GET(request: NextRequest) {
+  const unauthorized = await requireAdminApi(request);
+  if (unauthorized) return unauthorized;
+
+  const backendUrl = backendBaseUrl();
   try {
     // Abort both fetches after 5 seconds to prevent SSR hanging on Cloud Run cold start
     const controller = new AbortController();

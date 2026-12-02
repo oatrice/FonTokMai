@@ -162,3 +162,70 @@ async def test_get_frame_timestamp_cloud_vision_quota_exceeded(ocr_service):
         mock_gemini.assert_called_once()
         # Quota check should have been called
         ocr_service.repo.check_and_increment_vision_quota.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_ocr_space_429_triggers_cooldown(ocr_service, monkeypatch):
+    """Verify HTTP 429 response from OCR.space triggers the cooldown period."""
+    ocr_service.ocr_space_key = "test_key"
+    OCRService.reset_ocr_space_cooldown()
+
+    mock_client = AsyncMock()
+    mock_resp = MagicMock()
+    mock_resp.status_code = 429
+    mock_resp.headers = {"Retry-After": "600"}
+    mock_resp.json.return_value = {"IsErroredOnProcessing": True, "ErrorMessage": ["Rate limit exceeded"]}
+    mock_client.post = AsyncMock(return_value=mock_resp)
+
+    monkeypatch.setattr("app.dependencies.get_http_client", lambda: mock_client)
+
+    result = await ocr_service._call_ocr_space(b"fake_image_bytes")
+    assert result is None
+    assert OCRService.is_ocr_space_in_cooldown() is True
+    assert OCRService.get_ocr_space_cooldown_remaining() > 500
+
+
+@pytest.mark.asyncio
+async def test_ocr_space_bypasses_call_during_cooldown(ocr_service, monkeypatch):
+    """Verify subsequent OCR.space requests bypass network calls when cooldown is active."""
+    ocr_service.ocr_space_key = "test_key"
+    OCRService.reset_ocr_space_cooldown()
+
+    # Manually activate cooldown for 300s
+    OCRService.set_ocr_space_cooldown(300.0)
+    assert OCRService.is_ocr_space_in_cooldown() is True
+
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock()
+    monkeypatch.setattr("app.dependencies.get_http_client", lambda: mock_client)
+
+    result = await ocr_service._call_ocr_space(b"fake_image_bytes")
+    assert result is None
+    # Must NOT dispatch any HTTP request
+    mock_client.post.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_ocr_space_resumes_after_cooldown_expires(ocr_service, monkeypatch):
+    """Verify network requests resume once cooldown has expired."""
+    ocr_service.ocr_space_key = "test_key"
+    OCRService.reset_ocr_space_cooldown()
+
+    # Set cooldown that expired in the past
+    OCRService.set_ocr_space_cooldown(-1.0)
+    assert OCRService.is_ocr_space_in_cooldown() is False
+
+    mock_client = AsyncMock()
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "IsErroredOnProcessing": False,
+        "ParsedResults": [{"ParsedText": "2026-11-19 12:00:00"}]
+    }
+    mock_client.post = AsyncMock(return_value=mock_resp)
+    monkeypatch.setattr("app.dependencies.get_http_client", lambda: mock_client)
+
+    result = await ocr_service._call_ocr_space(b"fake_image_bytes")
+    assert result == "2026-11-19 12:00:00"
+    mock_client.post.assert_called_once()
+

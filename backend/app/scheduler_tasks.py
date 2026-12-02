@@ -1,4 +1,5 @@
 import os
+import json
 import time
 import logging
 from datetime import datetime, timedelta, timezone
@@ -18,6 +19,10 @@ RAIN_TRIGGER_THRESHOLD_MM = float(os.getenv("RAIN_TRIGGER_THRESHOLD_MM", "0.5"))
 
 # Use Thailand timezone for display
 BKK_TZ = ZoneInfo("Asia/Bangkok")
+
+# Issue #348: best-effort snapshot persistence for the admin alert history.
+RAIN_ALERT_LOG_ENABLED = os.getenv("RAIN_ALERT_LOG_ENABLED", "true").lower() == "true"
+RAIN_ALERT_SNAPSHOT_TIMEOUT_SECONDS = float(os.getenv("RAIN_ALERT_SNAPSHOT_TIMEOUT_SECONDS", "8"))
 
 
 import asyncio
@@ -146,6 +151,50 @@ async def _evaluate_location(loc, mock_states, weather_manager, now, sem):
         except Exception as e:
             logger.error(f"Failed to evaluate location {loc.name} for chat_id {loc.chat_id}: {e}")
             return {"loc": loc, "type": "error", "error": str(e)}
+
+
+async def _persist_rain_alert_snapshot(loc, result, max_rain, now, is_mock: bool = False):
+    """Record a rain alert and its radar snapshot without risking alert delivery (Issue #348)."""
+    if not RAIN_ALERT_LOG_ENABLED or is_mock:
+        return
+
+    try:
+        from app.models import RainAlertLog
+        from app.services.radar_snapshot_service import capture_snapshot_for_location
+
+        station_id, storage_path = await asyncio.wait_for(
+            capture_snapshot_for_location(loc.latitude, loc.longitude, triggered_at=now),
+            timeout=RAIN_ALERT_SNAPSHOT_TIMEOUT_SECONDS,
+        )
+        if not station_id:
+            return
+
+        evaluation = {
+            "location_name": loc.name,
+            "latitude": loc.latitude,
+            "longitude": loc.longitude,
+            "max_rain": max_rain,
+            "endpoint": result.get("endpoint"),
+            "intensity": result.get("intensity"),
+            "duration_minutes": result.get("duration_minutes"),
+        }
+
+        async with get_repo_context() as repo:
+            session = getattr(repo, "session", None)
+            if not session:
+                return
+            session.add(
+                RainAlertLog(
+                    station_id=station_id,
+                    triggered_at=now.replace(tzinfo=None),
+                    rain_level=float(max_rain or 0.0),
+                    storage_path=storage_path,
+                    evaluation_json=json.dumps(evaluation, ensure_ascii=False),
+                )
+            )
+            await session.commit()
+    except Exception as e:
+        logger.warning(f"[rain-alert-log] Snapshot/log persistence skipped: {e}")
 
 
 async def _send_combined_alerts(chat_id, eval_results, now, is_mock: bool = False):
@@ -297,6 +346,13 @@ async def _send_combined_alerts(chat_id, eval_results, now, is_mock: bool = Fals
                         await repo.session.commit()
             except Exception as e:
                 logger.error(f"Failed to write to SystemUsageEvent: {e}")
+
+            # Issue #348: audit trail + radar snapshot (best-effort, never blocks delivery)
+            for r in valid_results:
+                if r["type"] == "rain":
+                    await _persist_rain_alert_snapshot(
+                        r["loc"], r["result"], r.get("max_rain", 0.0), now, is_mock=is_mock
+                    )
         else:
             return 1, errors
 

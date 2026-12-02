@@ -37,7 +37,10 @@ async def client():
         async with session_factory() as session:
             yield session
 
+    from app.core.admin_auth import require_admin_secret
+
     app.dependency_overrides[get_async_db] = override_get_db
+    app.dependency_overrides[require_admin_secret] = lambda: None
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac

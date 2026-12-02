@@ -1,6 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { requireAdminApi } from "@/lib/admin-api";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const unauthorized = await requireAdminApi(request);
+  if (unauthorized) return unauthorized;
+
   const backendUrl = process.env.BACKEND_URL || "http://localhost:8000";
   const cronSecret = process.env.CRON_SECRET || "";
 
