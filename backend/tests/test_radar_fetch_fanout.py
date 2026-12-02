@@ -201,7 +201,8 @@ async def test_gif_fallback_saves_frames_and_ocrs_only_newest(monkeypatch):
 
     processor = TMDRadarProcessor("hyi")
 
-    loop_ts = datetime(2026, 12, 2, 15, 15, tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    loop_ts = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
     frames = [np.zeros((800, 800, 3), dtype=np.uint8) for _ in range(6)]
 
     repo = MagicMock()
