@@ -44,7 +44,11 @@ async def test_get_radar_frames_with_seeded_cache():
     base_ts = now - 3600
     # Seed 6 frames with 10-minute intervals
     mock_frames = [
-        {"url": f"radar/kkn240/kkn240_{base_ts + i * 600}.gif", "timestamp": base_ts + i * 600}
+        {
+            "url": f"radar/kkn240/kkn240_{base_ts + i * 600}.gif",
+            "timestamp": base_ts + i * 600,
+            "file_size_bytes": 45120 + i * 100,
+        }
         for i in range(6)
     ]
     
@@ -64,9 +68,11 @@ async def test_get_radar_frames_with_seeded_cache():
     for i, frame in enumerate(data["frames"]):
         assert frame["index"] == i
         assert frame["timestamp"] == base_ts + i * 600
-        assert frame["content_type"] == "image/webp"
+        assert "content_type" not in frame
+        assert frame["file_size_bytes"] == 45120 + i * 100
         assert f"/api/v1/radar/stations/kkn240/frames/{frame['timestamp']}.webp" in frame["url"]
         assert "T" in frame["timestamp_iso"]
+        assert frame.get("timestamp_utc") is not None
 
 
 @pytest.mark.asyncio
