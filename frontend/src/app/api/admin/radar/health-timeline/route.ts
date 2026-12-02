@@ -1,16 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+import { backendBaseUrl, requireAdminApi, withAdminSecret } from "@/lib/admin-api";
 
 export async function GET(request: NextRequest) {
-  const backendUrl = process.env.BACKEND_URL || "http://127.0.0.1:8000";
+  const unauthorized = await requireAdminApi(request);
+  if (unauthorized) return unauthorized;
+
   const { searchParams } = new URL(request.url);
   const stationCode = searchParams.get("station_code");
 
   try {
     const url = stationCode
-      ? `${backendUrl}/api/v1/admin/radar/health-timeline?station_code=${stationCode}`
-      : `${backendUrl}/api/v1/admin/radar/health-timeline`;
+      ? `${backendBaseUrl()}/api/v1/admin/radar/health-timeline?station_code=${encodeURIComponent(stationCode)}`
+      : `${backendBaseUrl()}/api/v1/admin/radar/health-timeline`;
 
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(url, { cache: "no-store", headers: withAdminSecret() });
     if (res.ok) {
       const data = await res.json();
       return NextResponse.json(data);

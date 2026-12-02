@@ -1,26 +1,32 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { backendBaseUrl, requireAdminApi, withAdminSecret } from "@/lib/admin-api";
 
-export async function POST() {
-  const backendUrl = process.env.BACKEND_URL || "http://127.0.0.1:8000";
+export async function POST(request: NextRequest) {
+  const unauthorized = await requireAdminApi(request);
+  if (unauthorized) return unauthorized;
+
   try {
-    const res = await fetch(`${backendUrl}/api/v1/admin/radar/sync`, {
+    const res = await fetch(`${backendBaseUrl()}/api/v1/admin/radar/sync`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: withAdminSecret({ "Content-Type": "application/json" }),
       cache: "no-store",
     });
     if (!res.ok) {
       const errorText = await res.text();
       return NextResponse.json(
         { status: "error", message: `Backend sync error (${res.status}): ${errorText}` },
-        { status: res.status }
+        { status: res.status },
       );
     }
     const data = await res.json();
     return NextResponse.json(data);
-  } catch (error: any) {
+  } catch (error) {
     return NextResponse.json(
-      { status: "error", message: error.message || "Failed to trigger live TMD radar sync" },
-      { status: 500 }
+      {
+        status: "error",
+        message: error instanceof Error ? error.message : "Failed to trigger live TMD radar sync",
+      },
+      { status: 500 },
     );
   }
 }

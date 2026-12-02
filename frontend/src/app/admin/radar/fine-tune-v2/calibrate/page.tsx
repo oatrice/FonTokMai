@@ -9,10 +9,10 @@
  *                   → Canvas overlay draws shifted/scaled rect (pure JS, 0ms no backend)
  * - Slider move     → Canvas redraws instantly (no network call)
  * - Code snippet    → Pure derived value, updates on every slider change
- * - Save button     → POST /api/v1/admin/radar/stations (persist to DB)
+ * - Save button     → POST /api/admin/radar/stations (persist to DB)
  *
  * Calibration pre-population priority (B→A→C):
- *   B: GET /api/v1/admin/radar/stations/{code} — saved DB value
+ *   B: GET /api/admin/radar/stations/{code} — saved DB value
  *   A: KNOWN_CALIBRATION_SEEDS — hardcoded verified values for known stations
  *   C: Default (0, 0, 1, 1) — identity (no calibration)
  */
@@ -728,7 +728,7 @@ export default function RadarCalibratePage() {
 
         // Priority B: try /stations (DB-backed)
         try {
-          const res = await fetch("/api/v1/admin/radar/stations");
+          const res = await fetch("/api/admin/radar/stations");
           if (res.ok) {
             const data: Station[] = await res.json();
             if (data.length > 0) {
@@ -743,7 +743,7 @@ export default function RadarCalibratePage() {
 
         if (!loaded) {
           // Fallback: /presets (always-static, no DB dependency)
-          const res = await fetch("/api/v1/admin/radar/presets");
+          const res = await fetch("/api/admin/radar/presets");
           if (res.ok) {
             const data = await res.json();
             const normalized: Station[] = (data as Array<{
@@ -806,7 +806,7 @@ export default function RadarCalibratePage() {
     async function loadStation() {
       // Priority B: try DB
       try {
-        const res = await fetch(`/api/v1/admin/radar/stations/${selectedCode}`);
+        const res = await fetch(`/api/admin/radar/stations/${selectedCode}`);
         if (res.ok) {
           const s = await res.json() as Station & { az_calibration?: Calibration };
           setStation(s as Station);
@@ -920,7 +920,7 @@ export default function RadarCalibratePage() {
 
   useEffect(() => {
     if (!station) return;
-    setImageSrc(`/api/v1/admin/radar/proxy-image/${station.code}`);
+    setImageSrc(`/api/admin/radar/proxy-image/${station.code}`);
   }, [station?.code]);
 
   useEffect(() => {
@@ -1241,7 +1241,7 @@ export default function RadarCalibratePage() {
         az_scale_lng:  azScaleLng,
 
       };
-      const res = await fetch("/api/v1/admin/radar/stations", {
+      const res = await fetch("/api/admin/radar/stations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -1591,7 +1591,7 @@ export default function RadarCalibratePage() {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       ref={imgRef}
-                      src={imageSrc || `/api/v1/admin/radar/proxy-image/${station.code}`}
+                      src={imageSrc || `/api/admin/radar/proxy-image/${station.code}`}
                       alt={station.name}
                       onLoad={(e) => {
                         const img = e.currentTarget;
@@ -1695,7 +1695,7 @@ export default function RadarCalibratePage() {
                 {station ? (
                   <RadarCalibrationMap
                     key={station.code}
-                    imageUrl={imageSrc || `/api/v1/admin/radar/proxy-image/${station.code}`}
+                    imageUrl={imageSrc || `/api/admin/radar/proxy-image/${station.code}`}
                     bbox={station.bbox}
                     centerLat={station.center_lat}
                     centerLng={station.center_lng}

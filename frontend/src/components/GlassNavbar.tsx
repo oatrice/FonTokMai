@@ -14,7 +14,8 @@ import {
   MapPin,
   Compass,
   Flame,
-  Sliders
+  Sliders,
+  LogOut
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -34,6 +35,15 @@ export function GlassNavbar({ onOpenDonation }: GlassNavbarProps = {}) {
   const isLocationsActive = pathname === "/admin/locations";
   const isMetricsActive = pathname === "/admin/metrics";
   const isAlertsActive = pathname === "/admin/rain-alert-history";
+  const isAdminPath = (pathname || "").startsWith("/admin");
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/admin/logout", { method: "POST" });
+    } finally {
+      window.location.assign("/admin/login");
+    }
+  };
 
   return (
     <header suppressHydrationWarning className="sticky top-0 z-50 w-full backdrop-blur-md transform-gpu bg-slate-950/70 border-b border-white/10 shadow-lg">
@@ -154,6 +164,16 @@ export function GlassNavbar({ onOpenDonation }: GlassNavbarProps = {}) {
 
           {/* Action Buttons */}
           <div className="hidden md:flex items-center gap-3">
+            {isAdminPath && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white rounded-lg border border-white/10 hover:bg-white/5 transition-all flex items-center gap-1.5"
+              >
+                <LogOut suppressHydrationWarning className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Logout</span>
+              </button>
+            )}
             <GlassButton variant="primary" size="sm" onClick={onOpenDonation}>
               <HeartHandshake suppressHydrationWarning className="h-4 w-4" aria-hidden="true" />
               <span>Donate</span>
@@ -258,6 +278,16 @@ export function GlassNavbar({ onOpenDonation }: GlassNavbarProps = {}) {
                 <HeartHandshake suppressHydrationWarning className="h-4 w-4" aria-hidden="true" />
                 <span>Donate & Extend Runway</span>
               </GlassButton>
+              {isAdminPath && (
+                <button
+                  type="button"
+                  onClick={() => { setMobileMenuOpen(false); void handleLogout(); }}
+                  className="w-full justify-center px-4 py-2.5 text-sm font-medium text-slate-200 hover:text-white rounded-xl border border-white/10 hover:bg-white/5 transition-all flex items-center gap-2"
+                >
+                  <LogOut suppressHydrationWarning className="h-4 w-4" aria-hidden="true" />
+                  <span>Logout</span>
+                </button>
+              )}
             </div>
           </div>
         )}

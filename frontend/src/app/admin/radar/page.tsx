@@ -316,7 +316,6 @@ export default function AdminRadarPage() {
   const [hoverPos, setHoverPos] = useState<{ pixelX: number; pixelY: number; relX: number; relY: number } | null>(null);
 
   const calibrationSectionRef = useRef<HTMLDivElement>(null);
-  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "";
 
   const [liveClusters, setLiveClusters] = useState<CloudCluster[]>([]);
   const [modalStation, setModalStation] = useState<any | null>(null);
@@ -347,9 +346,9 @@ export default function AdminRadarPage() {
     setTableLoading(true);
     try {
       const [dbRes, statusRes, presetsRes, timelineRes] = await Promise.all([
-        fetch(`${backendUrl}/api/v1/admin/radar/stations`),
+        fetch("/api/admin/radar/stations"),
         fetch("/api/admin/radar"),
-        fetch(`${backendUrl}/api/v1/admin/radar/presets`),
+        fetch("/api/admin/radar/presets"),
         fetch("/api/admin/radar/health-timeline")
       ]);
 
@@ -380,7 +379,7 @@ export default function AdminRadarPage() {
       setTableLoading(false);
       setLastRefreshed(new Date());
     }
-  }, [backendUrl]);
+  }, []);
 
   useEffect(() => {
     fetchAllData();
@@ -517,7 +516,7 @@ export default function AdminRadarPage() {
         payload.loop_crop_height = (targetH ?? 800) + loopOffsetH;
       }
 
-      const res = await fetch(`${backendUrl}/api/v1/admin/radar/preview`, {
+      const res = await fetch("/api/admin/radar/preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -590,7 +589,7 @@ export default function AdminRadarPage() {
         is_active: true,
       };
 
-      const res = await fetch(`${backendUrl}/api/v1/admin/radar/stations`, {
+      const res = await fetch("/api/admin/radar/stations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(savePayload),
@@ -612,7 +611,7 @@ export default function AdminRadarPage() {
 
   const handleToggle = async (stCode: string, currentStatus: boolean) => {
     try {
-      const res = await fetch(`${backendUrl}/api/v1/admin/radar/stations/${stCode}/toggle?is_active=${!currentStatus}`, {
+      const res = await fetch(`/api/admin/radar/stations/${stCode}/toggle?is_active=${!currentStatus}`, {
         method: "PATCH",
       });
       if (res.ok) {
@@ -627,7 +626,7 @@ export default function AdminRadarPage() {
     setLoading(true);
     setMessage("");
     try {
-      const res = await fetch(`${backendUrl}/api/v1/admin/radar/seed`, { method: "POST" });
+      const res = await fetch("/api/admin/radar/seed", { method: "POST" });
       if (res.ok) {
         const data = await res.json();
         setMessage(`✅ ${data.message}`);
