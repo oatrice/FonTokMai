@@ -53,6 +53,19 @@ else
   echo "  ✅ Bucket created."
 fi
 
+# Retention: keep radar snapshots for 90 days, then delete (Issue #366).
+# Scoped to the snapshot prefix so unrelated objects in the bucket are untouched.
+LIFECYCLE_FILE=$(mktemp)
+cat > "$LIFECYCLE_FILE" <<'JSON'
+{"rule":[{"action":{"type":"Delete"},"condition":{"age":90,"matchesPrefix":["radar_snapshots/"]}}]}
+JSON
+echo "  🗓️  Applying 90-day lifecycle rule..."
+gcloud storage buckets update "gs://$SNAPSHOT_BUCKET" \
+  --project="$PROJECT_ID" \
+  --lifecycle-file="$LIFECYCLE_FILE" > /dev/null
+rm -f "$LIFECYCLE_FILE"
+echo "  ✅ 90-day lifecycle for radar_snapshots/"
+
 # The Cloud Run runtime SA needs object access on the bucket, and the ability to
 # sign V4 URLs for itself (V4 signing calls iam.serviceAccounts.signBlob).
 echo "  🔐 Granting bucket access to $RUNTIME_SA..."
