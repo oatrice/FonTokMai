@@ -88,8 +88,9 @@ async def test_check_rain_and_alert_rain_incoming(
     assert len(kb) == 4
 
     mock_repo.update_last_alerted.assert_called_once()
-    # Verify DB context is opened 4 times (read locations, write alert, log alert notification, write metrics) instead of held open
-    assert mock_get_repo_context.call_count == 4
+    # Verify DB context is opened per unit of work instead of held open
+    # (read locations, write alert, snapshot capture lookup, write alert log, write metrics)
+    assert mock_get_repo_context.call_count == 5
 
 
 @pytest.mark.asyncio

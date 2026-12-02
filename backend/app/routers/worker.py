@@ -1,4 +1,5 @@
 import os
+import asyncio
 import logging
 import traceback
 from fastapi import APIRouter, Header, HTTPException, Depends, Request, status
@@ -13,6 +14,10 @@ from app.scheduler_tasks import (
 logger = logging.getLogger(__name__)
 
 WORKER_SECRET = os.getenv("WORKER_SECRET", os.getenv("CRON_SECRET", "default_secret_for_local_testing"))
+
+# Issue #351: keep the task inside the Cloud Run request budget (300s) so a slow
+# station cannot cause a gateway timeout and a Cloud Tasks retry storm.
+WORKER_TASK_TIMEOUT_SECONDS = float(os.getenv("WORKER_TASK_TIMEOUT_SECONDS", "55"))
 
 async def verify_worker_secret(request: Request, x_worker_secret: str = Header(None)):
     if not x_worker_secret or x_worker_secret != WORKER_SECRET:
@@ -51,8 +56,14 @@ async def worker_check_rain():
     """Worker endpoint for predicting rain and sending alerts."""
     try:
         logger.info("Worker started: check-rain")
-        await check_rain_and_alert()
+        await asyncio.wait_for(check_rain_and_alert(), timeout=WORKER_TASK_TIMEOUT_SECONDS)
         return {"status": "ok"}
+    except asyncio.TimeoutError:
+        logger.warning(
+            f"Worker check-rain exceeded {WORKER_TASK_TIMEOUT_SECONDS}s; "
+            "returning skipped so Cloud Tasks does not retry the whole batch"
+        )
+        return {"status": "skipped", "reason": "timeout"}
     except Exception as e:
         logger.error(f"Worker failed check-rain: {e}\n{traceback.format_exc()}")
         # Return 200 to prevent Cloud Tasks from infinite retry storms for non-transient API errors
@@ -85,8 +96,14 @@ async def worker_fetch_tmd_radar():
     """Worker endpoint for fetching TMD radar."""
     try:
         logger.info("Worker started: fetch-tmd-radar")
-        await fetch_tmd_radar_routine()
+        await asyncio.wait_for(fetch_tmd_radar_routine(), timeout=WORKER_TASK_TIMEOUT_SECONDS)
         return {"status": "ok"}
+    except asyncio.TimeoutError:
+        logger.warning(
+            f"Worker fetch-tmd-radar exceeded {WORKER_TASK_TIMEOUT_SECONDS}s; "
+            "returning skipped so Cloud Tasks does not retry the whole batch"
+        )
+        return {"status": "skipped", "reason": "timeout"}
     except Exception as e:
         logger.error(f"Worker failed fetch-tmd-radar: {e}")
         return {"status": "error", "message": str(e)}

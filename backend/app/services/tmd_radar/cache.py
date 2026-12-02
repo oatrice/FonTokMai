@@ -472,7 +472,8 @@ class TMDCacheMixin:
                     new_url = await self.save_polled_frame(static_bytes)
             # ────────────────────────────────────────────────────────────────
             
-            frames.insert(0, {"url": new_url, "timestamp": ts})
+            frame_file_size = len(buffer.tobytes()) if is_success else (len(static_bytes) if static_bytes else None)
+            frames.insert(0, {"url": new_url, "timestamp": ts, "file_size_bytes": frame_file_size})
             frames = sorted(frames, key=lambda f: f["timestamp"])
             frames.reverse() # newest first
 
@@ -548,7 +549,8 @@ class TMDCacheMixin:
                         is_success, buffer = cv2.imencode(".png", cv2.cvtColor(f_save, cv2.COLOR_RGB2BGR))
                         if is_success:
                             f_url = await self.save_polled_frame(buffer.tobytes(), extension="png", content_type="image/png")
-                        new_frames_list.append({"url": f_url, "timestamp": f_ts})
+                        fallback_file_size = len(buffer.tobytes()) if is_success else None
+                    new_frames_list.append({"url": f_url, "timestamp": f_ts, "file_size_bytes": fallback_file_size})
 
                 if new_frames_list:
                     gif_newest_ts = new_frames_list[0]["timestamp"]

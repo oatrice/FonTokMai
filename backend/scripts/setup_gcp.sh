@@ -18,15 +18,35 @@ if [ $? -eq 0 ]; then
   gcloud tasks queues update $QUEUE_NAME \
     --location=$LOCATION \
     --max-attempts=3 \
-    --max-backoff=60s
+    --min-backoff=10s \
+    --max-backoff=300s \
+    --max-doublings=3
   echo "✅ Update successful!"
 else
   echo "✨ Creating new queue '$QUEUE_NAME'..."
   gcloud tasks queues create $QUEUE_NAME \
     --location=$LOCATION \
     --max-attempts=3 \
-    --max-backoff=60s
+    --min-backoff=10s \
+    --max-backoff=300s \
+    --max-doublings=3
   echo "✅ Creation successful!"
+fi
+
+# ─────────────────────────────────────────────────────
+# Radar snapshot bucket for rain alert history (Issue #348)
+# ─────────────────────────────────────────────────────
+SNAPSHOT_BUCKET=${RADAR_SNAPSHOT_BUCKET:-"fonmayang-radar-snapshots"}
+echo ""
+echo "🖼️  Ensuring radar snapshot bucket 'gs://$SNAPSHOT_BUCKET'..."
+if gcloud storage buckets describe "gs://$SNAPSHOT_BUCKET" --project="$PROJECT_ID" > /dev/null 2>&1; then
+  echo "  ✅ Bucket already exists."
+else
+  gcloud storage buckets create "gs://$SNAPSHOT_BUCKET" \
+    --project="$PROJECT_ID" \
+    --location="$LOCATION" \
+    --uniform-bucket-level-access
+  echo "  ✅ Bucket created."
 fi
 
 # ─────────────────────────────────────────────────────

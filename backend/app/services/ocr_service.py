@@ -34,6 +34,41 @@ from contextlib import asynccontextmanager
 from app.dependencies import get_repo_context
 
 class OCRService:
+    # In-memory circuit breaker cooldown state
+    _cooldown_until: Optional[float] = None
+    _cooldown_lock = None
+
+    @classmethod
+    def _get_cooldown_lock(cls):
+        if cls._cooldown_lock is None:
+            import asyncio
+            cls._cooldown_lock = asyncio.Lock()
+        return cls._cooldown_lock
+
+    @classmethod
+    def is_ocr_space_in_cooldown(cls) -> bool:
+        if cls._cooldown_until is None:
+            return False
+        import time
+        return time.time() < cls._cooldown_until
+
+    @classmethod
+    def set_ocr_space_cooldown(cls, duration_seconds: float):
+        import time
+        cls._cooldown_until = time.time() + duration_seconds
+
+    @classmethod
+    def reset_ocr_space_cooldown(cls):
+        cls._cooldown_until = None
+
+    @classmethod
+    def get_ocr_space_cooldown_remaining(cls) -> float:
+        if cls._cooldown_until is None:
+            return 0.0
+        import time
+        rem = cls._cooldown_until - time.time()
+        return max(0.0, rem)
+
     def __init__(self, repo=None):
         self.repo = repo
         
@@ -148,9 +183,15 @@ class OCRService:
         return content
 
     async def _call_ocr_space(self, content: bytes) -> Optional[str]:
-        """Call OCR.space API."""
+        """Call OCR.space API with circuit breaker and cooldown handling."""
         if not self.ocr_space_key:
             logger.warning("OCR.space API key not found.")
+            return None
+
+        if self.is_ocr_space_in_cooldown():
+            logger.debug(
+                f"[OCR] OCR.space call bypassed: cooldown active for {self.get_ocr_space_cooldown_remaining():.1f}s."
+            )
             return None
             
         try:
@@ -167,10 +208,36 @@ class OCRService:
             from app.dependencies import get_http_client
             client = get_http_client()
             response = await client.post(url, data=payload, files=files, timeout=10.0)
+
+            # Check for HTTP 429 Too Many Requests (Rate limit / Quota exhausted)
+            if response.status_code == 429:
+                retry_after_header = response.headers.get("Retry-After")
+                default_cooldown = float(os.environ.get("OCR_SPACE_COOLDOWN_SECONDS", 900.0))
+                try:
+                    cooldown_sec = float(retry_after_header) if retry_after_header else default_cooldown
+                except ValueError:
+                    cooldown_sec = default_cooldown
+
+                self.set_ocr_space_cooldown(cooldown_sec)
+                logger.warning(
+                    f"[OCR] OCR.space returned HTTP 429 (Too Many Requests). "
+                    f"Circuit breaker activated: cooldown set for {cooldown_sec:.0f}s."
+                )
+                return None
+
             result = response.json()
                 
             if result.get("IsErroredOnProcessing"):
-                logger.warning(f"OCR.space Error: {result.get('ErrorMessage')}")
+                err_msg = str(result.get('ErrorMessage'))
+                if "429" in err_msg or "rate limit" in err_msg.lower():
+                    default_cooldown = float(os.environ.get("OCR_SPACE_COOLDOWN_SECONDS", 900.0))
+                    self.set_ocr_space_cooldown(default_cooldown)
+                    logger.warning(
+                        f"[OCR] OCR.space reported rate limit error in body: {err_msg}. "
+                        f"Cooldown set for {default_cooldown:.0f}s."
+                    )
+                else:
+                    logger.warning(f"OCR.space Error: {err_msg}")
                 return None
                 
             parsed_results = result.get("ParsedResults", [])
