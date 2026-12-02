@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.2] - 2026-12-02
+
+### Fixed
+- **TMD radar fetching stalled since 2026-12-01 (#369)**: `/worker/fetch-tmd-radar` now fans out one Cloud Tasks task per station (`?station=<code>`) instead of polling all 12 inside a single 55 s-guarded request; each station task has its own 50 s guard and asks Cloud Tasks to retry only that station (5xx) when it runs long.
+- **TMD timestamp formats**: OCR now parses the `DD.MM.YYYY HH:MM:SS` format printed on current TMD frames (and a `.` misread in the seconds field), so static images are accepted instead of always falling back to the loop GIF. `parse_html_timestamp` accepts the `v= 261202_2230` variant (space after `=`).
+- **GIF fallback crash**: fixed an `UnboundLocalError` on `fallback_file_size` that failed whole stations (phs/srt/svp240) whenever WebP encoding succeeded.
+- **Cache freshness window**: reduced from 20 min to `RADAR_FRESH_SKIP_SECONDS` (default 600 s) so each 15-minute scheduler tick stores the new frame instead of skipping it.
+
+### Changed
+- GIF fallback OCRs only the newest frame and derives the rest from the 15-minute cadence (was six OCR calls per station).
+- Per-station time budget: bottom timestamp crop is tried before the full frame, GCS uploads run concurrently with a reused storage client, and GCS cleanup is throttled to once per hour per station (`RADAR_CLEANUP_INTERVAL_SECONDS`).
+
+
 ## [0.81.1] - 2026-12-02
 
 ### Fixed
