@@ -260,6 +260,7 @@ test_frontend:
     key:
       files:
         - frontend/package-lock.json
+      prefix: "$CI_JOB_NAME"
     paths:
       - frontend/.npm
   before_script:
@@ -282,6 +283,7 @@ test_e2e:
     key:
       files:
         - frontend/package-lock.json
+      prefix: "$CI_JOB_NAME"
     paths:
       - frontend/.npm
   before_script:
