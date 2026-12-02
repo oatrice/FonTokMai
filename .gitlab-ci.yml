@@ -21,6 +21,9 @@ stages:
 
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  # The self-hosted runner reuses /builds; a stale repo there breaks fetch
+  # ("origin does not appear to be a git repository", shallow.lock).
+  GIT_STRATEGY: clone
 
 
 cache:
@@ -260,6 +263,7 @@ test_frontend:
     key:
       files:
         - frontend/package-lock.json
+      prefix: "$CI_JOB_NAME"
     paths:
       - frontend/.npm
   before_script:
@@ -282,6 +286,7 @@ test_e2e:
     key:
       files:
         - frontend/package-lock.json
+      prefix: "$CI_JOB_NAME"
     paths:
       - frontend/.npm
   before_script:
