@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Per-station time budget: bottom timestamp crop is tried before the full frame, GCS uploads run concurrently with a reused storage client, and GCS cleanup is throttled to once per hour per station (`RADAR_CLEANUP_INTERVAL_SECONDS`).
 - GIF fallback trusts the TMD page timestamp (`v=YYMMDD_HHMM`) instead of spending an ocr.space call per station (the shared free tier returned 429 under the 13-station fan-out), and skips uploading frames that are not newer than the cached ones.
 - Lowered the ocr.space request timeout to 6 s so a slow OCR backend cannot eat a station's 50 s budget.
+- Ignore OCR readings more than a day in the future and drop future-dated frames from the station cache, so a misread year (2036, #370) no longer pins a station as permanently online.
 
 
 ## [0.81.1] - 2026-12-02
