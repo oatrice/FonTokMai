@@ -327,6 +327,12 @@ class TMDCacheMixin:
                 f"(now={now_ts}, delta={latest_ts - now_ts}s) — resetting to 0 to unblock cache"
             )
             latest_ts = 0
+            # Drop the poisoned frames too: keeping a future-dated frame at the top
+            # makes the station look online forever (issue #370, kkn240).
+            frames = [
+                f for f in frames
+                if isinstance(f.get("timestamp"), (int, float)) and f["timestamp"] <= now_ts + 300
+            ]
 
         # Skip fetch if cache is fresh, has full 6 frames, and force is False
         # TMD publishes a new frame every 15 min. The old 20-min window meant a
