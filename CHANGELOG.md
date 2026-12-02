@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.1] - 2026-12-02
+
+### Fixed
+- **Admin radar proxies reachable again**: narrowed the Next.js backend rewrite to `/api/v1/:path*`. The previous `/api/:path*` afterFiles rewrite ran before dynamic routes and forwarded `/api/admin/radar/stations`, `/presets`, `/preview`, `/seed`, `/toggle`, and `/proxy-image/*` to the backend at the wrong path (404).
+
 ## [0.81.0] - 2026-12-02
 
 ### Added
