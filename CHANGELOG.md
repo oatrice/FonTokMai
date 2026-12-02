@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.77.7] - 2026-11-19
+## [0.79.0] - 2026-12-02
 
 ### Added
 - **OCR.space Global Rate-Limit Cooldown & Circuit Breaker (#361)**:
@@ -15,11 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Automatically parses `Retry-After` response header or applies configurable cooldown (`OCR_SPACE_COOLDOWN_SECONDS`, default 900s).
   - Bypasses external HTTP calls during active cooldown, instantly falling back to default interval timestamps without server log spam.
   - Added unit tests in `backend/tests/test_ocr_service.py` covering cooldown trigger, bypass verification, and expiration behavior.
+
+### Changed
 - **RadarFrameItem Schema Consolidation & file_size_bytes Population (#362)**:
   - Standardized on `timestamp_iso` as canonical ISO 8601 UTC timestamp in `RadarFrameItem`, preserving `timestamp_utc` as deprecated alias.
   - Removed redundant `content_type` field from `RadarFrameItem` and `RadarFrameService`.
   - Populated `file_size_bytes` with actual WebP frame byte lengths recorded at conversion time in `TMDCacheMixin` (`update_radar_cache`).
   - Added unit tests in `backend/tests/test_radar_frames.py` asserting schema consolidation and non-null `file_size_bytes`.
+
+## [0.78.0] - 2026-12-01
 
 ### Added
 - **Radar Frames WebP Proxy & Caching Endpoint (#354)**:
@@ -53,6 +57,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Aligned permanently disabled stations (e.g. `cmi240`) to evaluate to 0% uptime and offline segments matching the live dashboard overview cards.
   - Added continuous health check recording across fresh and unchanged cache skips in `backend/app/services/tmd_radar/cache.py` and `backend/app/scheduler_tasks.py`.
   - Added sampling interval indicators `({total_polls}/96 ช่วง)` to the timeline station cards on `/admin/radar`.
+- **Prevent Test Suite Side Effects on GCP Cloud Scheduler (#363)**:
+  - Added root `backend/conftest.py` and `backend/pytest.ini` so `pytest` blocks live `googleapis.com` / GCP calls and isolates test runs from GCP Cloud Scheduler state.
+  - Added `backend/tests/test_gcp_test_guard.py` and expanded `backend/tests/test_worker_shutdown.py` and `backend/test_budget_webhook.py` to enforce the test isolation guard.
+- **Non-Expiring Pub/Sub Budget Alert Push Subscription (#364)**:
+  - Updated `backend/scripts/setup_budget_alert.sh` and `docs/runbook_pubsub_setup.md` to provision `billing-alerts-push-sub` with non-expiring configuration and document IAM `roles/cloudscheduler.admin` permissions.
+  - Added `backend/tests/test_setup_budget_alert.py` to test script flags and dry-run behavior.
 
 
 ## [0.77.6] - 2026-11-17
