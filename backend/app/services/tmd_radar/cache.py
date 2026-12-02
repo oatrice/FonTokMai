@@ -59,6 +59,10 @@ def _load_thai_font(size: int) -> "ImageFont.FreeTypeFont":
 
 class TMDCacheMixin:
 
+    # Issue #369: listing GCS + deleting stale frames cost 7-11 s of every poll.
+    # Run it at most once per RADAR_CLEANUP_INTERVAL_SECONDS per station/container.
+    _last_cleanup_run: dict = {}
+
     async def fetch_station_timestamp_utc(self) -> Optional[datetime]:
         """Fetch the authoritative latest-frame timestamp from the TMD station PHP page."""
         import time
@@ -229,9 +233,17 @@ class TMDCacheMixin:
         return []
 
     def _get_storage_client(self):
-        """Helper to obtain a Google Cloud Storage client (mock-friendly)."""
-        from google.cloud import storage
-        return storage.Client()
+        """Helper to obtain a Google Cloud Storage client (mock-friendly, cached).
+
+        Creating a fresh client for every frame upload cost ~1 s of TLS/auth setup
+        per object; one per processor instance is enough for a single run.
+        """
+        client = getattr(self, "_storage_client", None)
+        if client is None:
+            from google.cloud import storage
+            client = storage.Client()
+            self._storage_client = client
+        return client
 
     async def save_polled_frame(self, image_bytes: bytes, extension: str = "gif", content_type: str = "image/gif") -> str:
         """Saves a polled image byte sequence to Google Cloud Storage with a timestamp."""
@@ -515,6 +527,7 @@ class TMDCacheMixin:
                 lcx = self.config.loop_crop_x
                 lch = self.config.loop_crop_height
                 lcw = self.config.loop_crop_width
+                prepared_frames = []
                 for i, f_img in enumerate(recent_fallback):
                     f_ts = base_ts - i * 900
                     # ── Crop to loop_crop region before saving ──────────────────
@@ -566,19 +579,46 @@ class TMDCacheMixin:
                         f_save = f_norm
                     is_success, buffer = cv2.imencode(".webp", cv2.cvtColor(f_save, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_WEBP_QUALITY, 80])
                     if is_success:
-                        f_url = await self.save_polled_frame(buffer.tobytes(), extension="webp", content_type="image/webp")
-                        fallback_file_size = len(buffer.tobytes())
-                    else:
-                        is_success, buffer = cv2.imencode(".png", cv2.cvtColor(f_save, cv2.COLOR_RGB2BGR))
-                        if not is_success:
-                            # Encoding failed for both formats — drop this frame instead of
-                            # crashing the whole station (regression fixed here: the old code
-                            # left fallback_file_size unbound when WebP succeeded).
-                            logger.error(f"[{station}] Could not encode GIF frame {i}; skipping")
-                            continue
-                        f_url = await self.save_polled_frame(buffer.tobytes(), extension="png", content_type="image/png")
-                        fallback_file_size = len(buffer.tobytes())
-                    new_frames_list.append({"url": f_url, "timestamp": f_ts, "file_size_bytes": fallback_file_size})
+                        prepared_frames.append({
+                            "timestamp": f_ts,
+                            "data": buffer.tobytes(),
+                            "extension": "webp",
+                            "content_type": "image/webp",
+                        })
+                        continue
+                    is_success, buffer = cv2.imencode(".png", cv2.cvtColor(f_save, cv2.COLOR_RGB2BGR))
+                    if not is_success:
+                        # Encoding failed for both formats — drop this frame instead of
+                        # crashing the whole station (regression fixed here: the old code
+                        # left fallback_file_size unbound when WebP succeeded).
+                        logger.error(f"[{station}] Could not encode GIF frame {i}; skipping")
+                        continue
+                    prepared_frames.append({
+                        "timestamp": f_ts,
+                        "data": buffer.tobytes(),
+                        "extension": "png",
+                        "content_type": "image/png",
+                    })
+
+                # Upload the frames concurrently: each GCS round-trip costs ~0.5-1 s
+                # and doing six of them in series was a large share of the budget.
+                import asyncio
+                upload_urls = await asyncio.gather(*[
+                    self.save_polled_frame(
+                        p["data"],
+                        extension=p["extension"],
+                        content_type=p["content_type"],
+                    )
+                    for p in prepared_frames
+                ])
+                new_frames_list = [
+                    {
+                        "url": url,
+                        "timestamp": p["timestamp"],
+                        "file_size_bytes": len(p["data"]),
+                    }
+                    for p, url in zip(prepared_frames, upload_urls)
+                ]
 
                 if new_frames_list:
                     gif_newest_ts = new_frames_list[0]["timestamp"]
@@ -655,10 +695,14 @@ class TMDCacheMixin:
                 logger.warning(f"[{station}] Could not persist station health record: {he}")
         logger.info(f"Updated cache for {station} with {len(frames)} frames, latest ts {ts}")
 
-        # Cleanup old frames
-        deleted = await self.cleanup_old_frames(max_age_hours=3)
-        if deleted > 0:
-            logger.info(f"Cleaned up {deleted} old frames for {station}")
+        # Cleanup old frames (throttled — see _last_cleanup_run above)
+        cleanup_interval = int(os.getenv("RADAR_CLEANUP_INTERVAL_SECONDS", "3600"))
+        last_cleanup = TMDCacheMixin._last_cleanup_run.get(station, 0.0)
+        if time.time() - last_cleanup >= cleanup_interval:
+            deleted = await self.cleanup_old_frames(max_age_hours=3)
+            TMDCacheMixin._last_cleanup_run[station] = time.time()
+            if deleted > 0:
+                logger.info(f"Cleaned up {deleted} old frames for {station}")
 
         result["updated"] = True
         return result
