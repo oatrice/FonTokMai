@@ -106,6 +106,27 @@ class SystemUsageEvent(Base):
     )
 
 
+class RainAlertLog(Base):
+    """
+    Audit trail of rain alerts with a persisted radar snapshot reference (Issue #348).
+
+    Only the bucket/blob path is stored. Signed URLs are minted on demand by the
+    admin API so that history older than the 7-day GCS signing limit keeps working.
+    """
+    __tablename__ = "rain_alert_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    station_id = Column(String, index=True, nullable=False)
+    triggered_at = Column(DateTime, index=True, nullable=False)
+    rain_level = Column(Float, default=0.0, nullable=False)
+    storage_path = Column(String, nullable=True)
+    evaluation_json = Column(Text, nullable=True)
+
+    __table_args__ = (
+        Index("ix_rain_alert_logs_station_triggered", "station_id", "triggered_at"),
+    )
+
+
 class ExternalCostConfig(Base):
     """
     Configures non-GCP monthly infrastructure costs (Proxy pools, external weather APIs).
