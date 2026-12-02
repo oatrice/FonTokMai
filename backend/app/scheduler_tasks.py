@@ -3,6 +3,7 @@ import json
 import time
 import logging
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 from zoneinfo import ZoneInfo
 from app.dependencies import get_repo_context
 from app.services.weather_manager import WeatherManager
@@ -588,10 +589,49 @@ async def check_disasters_infrequent_routine():
         for event in fires:
             await process_disaster_event(repo, "fire", event)
 
-async def fetch_tmd_radar_routine():
+async def get_radar_station_codes() -> list[str]:
+    """Return the active TMD radar station codes (DB registry, static fallback)."""
+    from app.database import AsyncSessionLocal
+    from app.services.tmd_radar_registry import radar_registry
+
+    async with AsyncSessionLocal() as session:
+        active_stations_map = await radar_registry.get_all_stations(session)
+        stations = list(active_stations_map.keys())
+
+    if not stations:
+        stations = ["kkn240", "skn240", "tak", "cri", "chn", "cmp", "hyi", "phs", "ryg", "srt", "svp240", "ubn240"]
+
+    return stations
+
+
+async def fetch_tmd_radar_station(station: str) -> dict:
+    """Fetch and cache a single station (used by the per-station Cloud Tasks fan-out)."""
+    from app.services.tmd_radar_processor import TMDRadarProcessor
+    from app.dependencies import get_repo_context
+
+    try:
+        processor = TMDRadarProcessor(station_code=station)
+        return await processor.update_radar_cache(force=False)
+    except Exception as e:
+        logger.error(f"Failed to cache TMD radar for {station}: {e}")
+        try:
+            async with get_repo_context() as repo:
+                await repo.persist_health_record(
+                    station_code=station,
+                    polled_at=datetime.now(timezone.utc),
+                    latency_minutes=None,
+                    status="offline"
+                )
+        except Exception:
+            pass
+        return {"station": station, "updated": False, "error": str(e)}
+
+
+async def fetch_tmd_radar_routine(stations: Optional[list[str]] = None):
     """Run frequently (e.g., every 5 mins) to fetch and cache TMD Radar images to Firebase Storage and Firestore.
     
     Processes all stations in PARALLEL using asyncio.gather for improved performance.
+    Pass ``stations`` to limit the run to specific station codes.
     """
     logger.info("Starting TMD Radar Cache Phase...")
     import time
@@ -599,39 +639,15 @@ async def fetch_tmd_radar_routine():
     errors = 0
     stations_updated = 0
 
-    from app.services.tmd_radar_processor import TMDRadarProcessor
-    from app.dependencies import get_repo_context
     from app.services.metrics_service import MetricsService
-    from app.database import AsyncSessionLocal
-    from app.services.tmd_radar_registry import radar_registry
-    import httpx
+    from app.dependencies import get_repo_context
     import asyncio
 
-    # Dynamically load all active stations from Neon DB (or registry fallback)
-    async with AsyncSessionLocal() as session:
-        active_stations_map = await radar_registry.get_all_stations(session)
-        stations_to_update = list(active_stations_map.keys())
-
-    if not stations_to_update:
-        stations_to_update = ["kkn240", "skn240", "tak", "cri", "chn", "cmp", "hyi", "phs", "ryg", "srt", "svp240", "ubn240"]
+    # Dynamically load active stations from Neon DB (or registry fallback)
+    stations_to_update = list(stations) if stations else await get_radar_station_codes()
 
     async def _process_station(station: str) -> dict:
-        try:
-            processor = TMDRadarProcessor(station_code=station)
-            return await processor.update_radar_cache(force=False)
-        except Exception as e:
-            logger.error(f"Failed to cache TMD radar for {station}: {e}")
-            try:
-                async with get_repo_context() as repo:
-                    await repo.persist_health_record(
-                        station_code=station,
-                        polled_at=datetime.now(timezone.utc),
-                        latency_minutes=None,
-                        status="offline"
-                    )
-            except Exception:
-                pass
-            return {"station": station, "updated": False, "error": str(e)}
+        return await fetch_tmd_radar_station(station)
 
     # Run all stations in PARALLEL — reduces total time from 3×T to max(T)
     station_results = await asyncio.gather(

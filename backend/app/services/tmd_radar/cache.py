@@ -59,6 +59,10 @@ def _load_thai_font(size: int) -> "ImageFont.FreeTypeFont":
 
 class TMDCacheMixin:
 
+    # Issue #369: listing GCS + deleting stale frames cost 7-11 s of every poll.
+    # Run it at most once per RADAR_CLEANUP_INTERVAL_SECONDS per station/container.
+    _last_cleanup_run: dict = {}
+
     async def fetch_station_timestamp_utc(self) -> Optional[datetime]:
         """Fetch the authoritative latest-frame timestamp from the TMD station PHP page."""
         import time
@@ -229,9 +233,17 @@ class TMDCacheMixin:
         return []
 
     def _get_storage_client(self):
-        """Helper to obtain a Google Cloud Storage client (mock-friendly)."""
-        from google.cloud import storage
-        return storage.Client()
+        """Helper to obtain a Google Cloud Storage client (mock-friendly, cached).
+
+        Creating a fresh client for every frame upload cost ~1 s of TLS/auth setup
+        per object; one per processor instance is enough for a single run.
+        """
+        client = getattr(self, "_storage_client", None)
+        if client is None:
+            from google.cloud import storage
+            client = storage.Client()
+            self._storage_client = client
+        return client
 
     async def save_polled_frame(self, image_bytes: bytes, extension: str = "gif", content_type: str = "image/gif") -> str:
         """Saves a polled image byte sequence to Google Cloud Storage with a timestamp."""
@@ -317,7 +329,12 @@ class TMDCacheMixin:
             latest_ts = 0
 
         # Skip fetch if cache is fresh, has full 6 frames, and force is False
-        if not force and len(frames) >= 6 and (now_ts - latest_ts) < 1200:
+        # TMD publishes a new frame every 15 min. The old 20-min window meant a
+        # 15-min scheduler tick always found the cache "fresh" and skipped the
+        # frame it just published. Skip only inside a short guard window so
+        # retries do not duplicate work but every cadence tick is fetched.
+        fresh_skip_seconds = int(os.getenv("RADAR_FRESH_SKIP_SECONDS", "600"))
+        if not force and len(frames) >= 6 and (now_ts - latest_ts) < fresh_skip_seconds:
             logger.debug(f"[{station}] Cache is fresh (latest_ts={latest_ts}, age={now_ts - latest_ts}s). Skipping update.")
             result["reason"] = "fresh"
             try:
@@ -487,75 +504,136 @@ class TMDCacheMixin:
                 recent_fallback.reverse()
 
                 new_frames_list = []
-                base_ts = ts if ts else now_ts
-                # Crop parameters for loop frames
-                lcy = self.config.loop_crop_y
-                lcx = self.config.loop_crop_x
-                lch = self.config.loop_crop_height
-                lcw = self.config.loop_crop_width
-                for i, f_img in enumerate(recent_fallback):
-                    f_ts = await ocr_svc.get_frame_timestamp(f_img, fallback_ts=base_ts - i * 900)
-                    # ── Crop to loop_crop region before saving ──────────────────
-                    # Raw GIF frames are full-image (e.g. 1920×1600). Saving them
-                    # uncropped causes GPS pin coordinates (computed from 728×728
-                    # crop config) to be wildly misaligned when frames are loaded
-                    # back from Firestore. Crop first so stored frames match config.
-                    # ── Option B: Normalize to 800px max before crop ──────────
-                    max_dim = 800
-                    h, w = f_img.shape[:2]
-                    if h > max_dim or w > max_dim:
-                        scale = max_dim / float(max(h, w))
-                        new_w = int(w * scale)
-                        new_h = int(h * scale)
-                        f_norm = cv2.resize(f_img, (new_w, new_h), interpolation=cv2.INTER_AREA)
-                    else:
-                        f_norm = f_img
+                # The loop GIF page carries an authoritative timestamp (v=YYMMDD_HHMM,
+                # Bangkok time) and frames follow a fixed 15-minute cadence. OCR is
+                # only a fallback for a missing page timestamp: every extra OCR call
+                # can hit ocr.space and its 429 circuit breaker under fan-out.
+                base_ts = None
+                if fallback_dt is not None:
+                    candidate_ts = int(fallback_dt.timestamp())
+                    # Guard against a mis-parsed page timestamp.
+                    if now_ts - 6 * 3600 <= candidate_ts <= now_ts + 3600:
+                        base_ts = candidate_ts
+                if base_ts is None:
+                    base_ts = ts if ts else now_ts
+                    newest_ts = await ocr_svc.get_frame_timestamp(recent_fallback[0], fallback_ts=base_ts)
+                    if newest_ts is not None:
+                        base_ts = newest_ts
 
-                    # ── Pad to square (800×800) if station requires it ────────
-                    if getattr(self.config, 'pad_to_square', False):
-                        fh, fw = f_norm.shape[:2]
-                        if fh != fw:
-                            target = max(fh, fw)
-                            pad_top = (target - fh) // 2
-                            pad_bottom = target - fh - pad_top
-                            pad_left = (target - fw) // 2
-                            pad_right = target - fw - pad_left
-                            f_norm = cv2.copyMakeBorder(
-                                f_norm, pad_top, pad_bottom, pad_left, pad_right,
-                                cv2.BORDER_CONSTANT, value=(0, 0, 0)
-                            )
-                            logger.info(
-                                f"[{station}] GIF pad_to_square: {fw}x{fh} → {f_norm.shape[1]}x{f_norm.shape[0]}"
-                            )
-                    # ─────────────────────────────────────────────────────────
+                # Skip uploading frames we already have: the static frame or the
+                # previous tick usually carries the same timestamp, and six uploads
+                # per station per tick is the bulk of the remaining time budget.
+                current_newest_ts = frames[0]["timestamp"] if frames else 0
+                is_bootstrap = fallback_reason.startswith("Cache has <") or "cache empty" in fallback_reason.lower()
+                skip_upload = (not is_bootstrap) and base_ts <= current_newest_ts + 300
 
-                    if (lcy + lch <= f_norm.shape[0]) and (lcx + lcw <= f_norm.shape[1]):
-                        f_save = f_norm[lcy:lcy + lch, lcx:lcx + lcw]
-                        logger.debug(
-                            f"[{station}] GIF fallback crop: raw={f_img.shape[:2]} "
-                            f"→ cropped={f_save.shape[:2]} (y={lcy}:{lcy+lch}, x={lcx}:{lcx+lcw})"
-                        )
-                    else:
-                        # Crop region exceeds frame bounds — save full frame as fallback
-                        logger.warning(
-                            f"[{station}] GIF frame too small to crop: {f_norm.shape[:2]} "
-                            f"< crop ({lch},{lcw}). Saving full frame."
-                        )
-                        f_save = f_norm
-                    is_success, buffer = cv2.imencode(".webp", cv2.cvtColor(f_save, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_WEBP_QUALITY, 80])
-                    if is_success:
-                        f_url = await self.save_polled_frame(buffer.tobytes(), extension="webp", content_type="image/webp")
-                    else:
-                        is_success, buffer = cv2.imencode(".png", cv2.cvtColor(f_save, cv2.COLOR_RGB2BGR))
+                if skip_upload:
+                    logger.warning(
+                        f"[{station}] GIF data is NOT newer ({base_ts} <= {current_newest_ts}). Skipping upload."
+                    )
+                else:
+                    # Crop parameters for loop frames
+                    lcy = self.config.loop_crop_y
+                    lcx = self.config.loop_crop_x
+                    lch = self.config.loop_crop_height
+                    lcw = self.config.loop_crop_width
+                    prepared_frames = []
+                    for i, f_img in enumerate(recent_fallback):
+                        f_ts = base_ts - i * 900
+                        # ── Crop to loop_crop region before saving ──────────────────
+                        # Raw GIF frames are full-image (e.g. 1920×1600). Saving them
+                        # uncropped causes GPS pin coordinates (computed from 728×728
+                        # crop config) to be wildly misaligned when frames are loaded
+                        # back from Firestore. Crop first so stored frames match config.
+                        # ── Option B: Normalize to 800px max before crop ──────────
+                        max_dim = 800
+                        h, w = f_img.shape[:2]
+                        if h > max_dim or w > max_dim:
+                            scale = max_dim / float(max(h, w))
+                            new_w = int(w * scale)
+                            new_h = int(h * scale)
+                            f_norm = cv2.resize(f_img, (new_w, new_h), interpolation=cv2.INTER_AREA)
+                        else:
+                            f_norm = f_img
+
+                        # ── Pad to square (800×800) if station requires it ────────
+                        if getattr(self.config, 'pad_to_square', False):
+                            fh, fw = f_norm.shape[:2]
+                            if fh != fw:
+                                target = max(fh, fw)
+                                pad_top = (target - fh) // 2
+                                pad_bottom = target - fh - pad_top
+                                pad_left = (target - fw) // 2
+                                pad_right = target - fw - pad_left
+                                f_norm = cv2.copyMakeBorder(
+                                    f_norm, pad_top, pad_bottom, pad_left, pad_right,
+                                    cv2.BORDER_CONSTANT, value=(0, 0, 0)
+                                )
+                                logger.info(
+                                    f"[{station}] GIF pad_to_square: {fw}x{fh} → {f_norm.shape[1]}x{f_norm.shape[0]}"
+                                )
+                        # ─────────────────────────────────────────────────────────
+
+                        if (lcy + lch <= f_norm.shape[0]) and (lcx + lcw <= f_norm.shape[1]):
+                            f_save = f_norm[lcy:lcy + lch, lcx:lcx + lcw]
+                            logger.debug(
+                                f"[{station}] GIF fallback crop: raw={f_img.shape[:2]} "
+                                f"→ cropped={f_save.shape[:2]} (y={lcy}:{lcy+lch}, x={lcx}:{lcx+lcw})"
+                            )
+                        else:
+                            # Crop region exceeds frame bounds — save full frame as fallback
+                            logger.warning(
+                                f"[{station}] GIF frame too small to crop: {f_norm.shape[:2]} "
+                                f"< crop ({lch},{lcw}). Saving full frame."
+                            )
+                            f_save = f_norm
+                        is_success, buffer = cv2.imencode(".webp", cv2.cvtColor(f_save, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_WEBP_QUALITY, 80])
                         if is_success:
-                            f_url = await self.save_polled_frame(buffer.tobytes(), extension="png", content_type="image/png")
-                        fallback_file_size = len(buffer.tobytes()) if is_success else None
-                    new_frames_list.append({"url": f_url, "timestamp": f_ts, "file_size_bytes": fallback_file_size})
+                            prepared_frames.append({
+                                "timestamp": f_ts,
+                                "data": buffer.tobytes(),
+                                "extension": "webp",
+                                "content_type": "image/webp",
+                            })
+                            continue
+                        is_success, buffer = cv2.imencode(".png", cv2.cvtColor(f_save, cv2.COLOR_RGB2BGR))
+                        if not is_success:
+                            # Encoding failed for both formats — drop this frame instead of
+                            # crashing the whole station (regression fixed here: the old code
+                            # left fallback_file_size unbound when WebP succeeded).
+                            logger.error(f"[{station}] Could not encode GIF frame {i}; skipping")
+                            continue
+                        prepared_frames.append({
+                            "timestamp": f_ts,
+                            "data": buffer.tobytes(),
+                            "extension": "png",
+                            "content_type": "image/png",
+                        })
+
+                    # Upload the frames concurrently: each GCS round-trip costs ~0.5-1 s
+                    # and doing six of them in series was a large share of the budget.
+                    import asyncio
+                    upload_urls = await asyncio.gather(*[
+                        self.save_polled_frame(
+                            p["data"],
+                            extension=p["extension"],
+                            content_type=p["content_type"],
+                        )
+                        for p in prepared_frames
+                    ])
+                    new_frames_list = [
+                        {
+                            "url": url,
+                            "timestamp": p["timestamp"],
+                            "file_size_bytes": len(p["data"]),
+                        }
+                        for p, url in zip(prepared_frames, upload_urls)
+                    ]
 
                 if new_frames_list:
                     gif_newest_ts = new_frames_list[0]["timestamp"]
                     current_newest_ts = frames[0]["timestamp"] if frames else 0
-                    is_bootstrap = fallback_reason.startswith("Cache has <") or fallback_reason == "Cache is empty"
+                    is_bootstrap = fallback_reason.startswith("Cache has <") or "cache empty" in fallback_reason.lower()
 
                     if is_bootstrap:
                         if ts and ts > gif_newest_ts:
@@ -627,10 +705,14 @@ class TMDCacheMixin:
                 logger.warning(f"[{station}] Could not persist station health record: {he}")
         logger.info(f"Updated cache for {station} with {len(frames)} frames, latest ts {ts}")
 
-        # Cleanup old frames
-        deleted = await self.cleanup_old_frames(max_age_hours=3)
-        if deleted > 0:
-            logger.info(f"Cleaned up {deleted} old frames for {station}")
+        # Cleanup old frames (throttled — see _last_cleanup_run above)
+        cleanup_interval = int(os.getenv("RADAR_CLEANUP_INTERVAL_SECONDS", "3600"))
+        last_cleanup = TMDCacheMixin._last_cleanup_run.get(station, 0.0)
+        if time.time() - last_cleanup >= cleanup_interval:
+            deleted = await self.cleanup_old_frames(max_age_hours=3)
+            TMDCacheMixin._last_cleanup_run[station] = time.time()
+            if deleted > 0:
+                logger.info(f"Cleaned up {deleted} old frames for {station}")
 
         result["updated"] = True
         return result
@@ -650,7 +732,9 @@ class TMDCacheMixin:
     @staticmethod
     def parse_html_timestamp(html: str) -> Optional[datetime]:
         """Parse TMD station PHP embed version string, e.g. v=250626_1030 → UTC datetime."""
-        match = re.search(r'v=(\d{6})_(\d{4})', html)
+        # Some station pages render "v= 261202_2230" (space after '='),
+        # others "v=261202_2230" — tolerate optional whitespace.
+        match = re.search(r'v=\s*(\d{6})_(\d{4})', html)
         if not match:
             return None
         date_str = match.group(1)
