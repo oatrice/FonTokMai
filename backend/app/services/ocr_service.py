@@ -448,19 +448,43 @@ class OCRService:
 
         logger.info(f"[OCR] hash={short_hash}  CACHE MISS  — running live OCR")
 
-        # Try full frame first
+        # TMD prints the date/time in the bottom strip, so try the crop first:
+        # full-frame OCR on a 1920x1600 radar image almost always fails and was
+        # burning 1-2 s (tesseract) plus an ocr.space round-trip per frame.
         ts = None
-        raw_text = None
+        crop = self.timestamp_crop(frame)
 
-        text_full = await self._call_pytesseract(frame)
-        if text_full:
-            ts = self._extract_timestamp_from_text(text_full, _debug_hash=short_hash)
+        text_crop = await self._call_pytesseract(crop)
+        if text_crop:
+            ts = self._extract_timestamp_from_text(text_crop, _debug_hash=short_hash)
             if ts:
                 logger.info(
-                    f"[OCR] hash={short_hash}  engine=tesseract(full)  "
+                    f"[OCR] hash={short_hash}  engine=tesseract(crop)  "
                     f"parsed_utc={datetime.fromtimestamp(ts, timezone.utc).strftime('%H:%M:%S')} UTC  "
                     f"({datetime.fromtimestamp(ts, BKK).strftime('%H:%M:%S')} BKK)"
                 )
+
+        if ts is None:
+            text_full = await self._call_pytesseract(frame)
+            if text_full:
+                ts = self._extract_timestamp_from_text(text_full, _debug_hash=short_hash)
+                if ts:
+                    logger.info(
+                        f"[OCR] hash={short_hash}  engine=tesseract(full)  "
+                        f"parsed_utc={datetime.fromtimestamp(ts, timezone.utc).strftime('%H:%M:%S')} UTC  "
+                        f"({datetime.fromtimestamp(ts, BKK).strftime('%H:%M:%S')} BKK)"
+                    )
+
+        if ts is None:
+            text_crop_ocr = await self._call_ocr_space(self._frame_to_png_bytes(crop))
+            if text_crop_ocr:
+                ts = self._extract_timestamp_from_text(text_crop_ocr, _debug_hash=short_hash)
+                if ts:
+                    logger.info(
+                        f"[OCR] hash={short_hash}  engine=ocr.space(crop)  "
+                        f"parsed_utc={datetime.fromtimestamp(ts, timezone.utc).strftime('%H:%M:%S')} UTC  "
+                        f"({datetime.fromtimestamp(ts, BKK).strftime('%H:%M:%S')} BKK)"
+                    )
 
         if ts is None:
             text_ocr = await self._call_ocr_space(self._frame_to_png_bytes(frame))
@@ -469,30 +493,6 @@ class OCRService:
                 if ts:
                     logger.info(
                         f"[OCR] hash={short_hash}  engine=ocr.space(full)  "
-                        f"parsed_utc={datetime.fromtimestamp(ts, timezone.utc).strftime('%H:%M:%S')} UTC  "
-                        f"({datetime.fromtimestamp(ts, BKK).strftime('%H:%M:%S')} BKK)"
-                    )
-
-        # Try crop if still None
-        if ts is None:
-            crop = self.timestamp_crop(frame)
-            text_crop = await self._call_pytesseract(crop)
-            if text_crop:
-                ts = self._extract_timestamp_from_text(text_crop, _debug_hash=short_hash)
-                if ts:
-                    logger.info(
-                        f"[OCR] hash={short_hash}  engine=tesseract(crop)  "
-                        f"parsed_utc={datetime.fromtimestamp(ts, timezone.utc).strftime('%H:%M:%S')} UTC  "
-                        f"({datetime.fromtimestamp(ts, BKK).strftime('%H:%M:%S')} BKK)"
-                    )
-
-        if ts is None:
-            text_crop_ocr = await self._call_ocr_space(self._frame_to_png_bytes(self.timestamp_crop(frame)))
-            if text_crop_ocr:
-                ts = self._extract_timestamp_from_text(text_crop_ocr, _debug_hash=short_hash)
-                if ts:
-                    logger.info(
-                        f"[OCR] hash={short_hash}  engine=ocr.space(crop)  "
                         f"parsed_utc={datetime.fromtimestamp(ts, timezone.utc).strftime('%H:%M:%S')} UTC  "
                         f"({datetime.fromtimestamp(ts, BKK).strftime('%H:%M:%S')} BKK)"
                     )
