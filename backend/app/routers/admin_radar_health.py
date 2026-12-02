@@ -62,23 +62,34 @@ async def get_radar_health_timeline(
     bucket_duration = timedelta(minutes=15)
 
     # Resolve stations list
-    repo_sql = RadarStationRepository(db)
-    db_stations = await repo_sql.get_all_stations()
-
     stations_list = []
-    if db_stations:
-        for s in db_stations:
-            if not station_code or s.code == station_code:
-                stations_list.append({"code": s.code, "name": s.name})
-    else:
+    try:
+        repo_sql = RadarStationRepository(db)
+        db_stations = await repo_sql.get_all_stations()
+        if db_stations:
+            for s in db_stations:
+                if not station_code and s.code == "kkn120":
+                    continue
+                if not station_code or s.code == station_code:
+                    stations_list.append({"code": s.code, "name": s.name})
+    except Exception as e:
+        logger.warning(f"Could not load stations from DB in health timeline: {e}")
+
+    if not stations_list:
         # Fallback to known presets
         for preset in KNOWN_TMD_RADAR_PRESETS:
             code = preset["code"]
+            if not station_code and code == "kkn120":
+                continue
             if not station_code or code == station_code:
                 stations_list.append({"code": code, "name": preset.get("name", code)})
 
     # Fetch historical records for the last 24 hours
-    raw_records = await repo.get_health_timeline(station_code=station_code, hours=24)
+    try:
+        raw_records = await repo.get_health_timeline(station_code=station_code, hours=24)
+    except Exception as e:
+        logger.warning(f"Could not load health timeline records: {e}")
+        raw_records = []
 
     # Group raw records by station_code
     records_by_station: Dict[str, List[Dict[str, Any]]] = {}
@@ -93,6 +104,26 @@ async def get_radar_health_timeline(
         scode = st["code"]
         sname = st["name"]
         st_records = records_by_station.get(scode, [])
+
+        # Read latest cache for live status reconciliation
+        cache = None
+        try:
+            cache = await repo.get_latest_radar_cache(scode)
+        except Exception as e:
+            logger.warning(f"Could not load radar cache for {scode}: {e}")
+        frames = cache.get("frames") if cache else []
+        latest_ts = None
+        if frames and isinstance(frames, list) and len(frames) > 0:
+            first_frame = frames[0]
+            if isinstance(first_frame, dict):
+                latest_ts = first_frame.get("timestamp")
+
+        frame_dt = None
+        if latest_ts:
+            try:
+                frame_dt = datetime.fromtimestamp(float(latest_ts), tz=timezone.utc)
+            except Exception:
+                frame_dt = None
 
         # Build 96 segments
         segments = []
@@ -122,12 +153,58 @@ async def get_radar_health_timeline(
                 # Latest record in bucket takes precedence
                 bucket_records.sort(key=lambda x: x[0])
                 latest_p_at, latest_rec = bucket_records[-1]
-                st_status = latest_rec.get("status") or compute_status(latest_rec.get("latency_minutes"))
                 lat_min = latest_rec.get("latency_minutes")
+                if lat_min is not None:
+                    st_status = compute_status(lat_min)
+                else:
+                    st_status = latest_rec.get("status") or "no_data"
+                # If this is the current bucket and frame_dt is available, reconcile with live cache latency
+                if b_idx == total_buckets - 1 and frame_dt:
+                    cur_lat = max(0, int((now - frame_dt).total_seconds() / 60.0))
+                    st_status = compute_status(cur_lat)
+                    lat_min = cur_lat
                 polled_iso = latest_p_at.isoformat()
                 recorded_count += 1
                 if st_status == "online":
                     online_count += 1
+            elif scode == "cmi240":
+                # TMD permanently disabled CMI feed
+                st_status = "offline"
+                lat_min = 999
+                polled_iso = None
+                recorded_count += 1
+            elif b_idx == total_buckets - 1:
+                # Current 15-minute bucket (Present / ปัจจุบัน): align directly with live cache latency
+                cur_lat = max(0, int((now - frame_dt).total_seconds() / 60.0)) if frame_dt else (999 if cache else None)
+                cur_status = compute_status(cur_lat)
+                if cur_status != "no_data":
+                    st_status = cur_status
+                    lat_min = cur_lat
+                    polled_iso = now.isoformat()
+                    recorded_count += 1
+                    if st_status == "online":
+                        online_count += 1
+                else:
+                    st_status = "no_data"
+                    lat_min = None
+                    polled_iso = None
+            elif frame_dt and b_start > frame_dt + timedelta(minutes=60):
+                # Data expired/stale past 60m threshold without newer frames
+                st_status = "offline"
+                lat_min = max(0, int((b_end - frame_dt).total_seconds() / 60.0))
+                polled_iso = None
+                recorded_count += 1
+            elif frame_dt and b_end > frame_dt + timedelta(minutes=30):
+                st_status = "delayed"
+                lat_min = max(0, int((b_end - frame_dt).total_seconds() / 60.0))
+                polled_iso = None
+                recorded_count += 1
+            elif frame_dt and b_end > frame_dt:
+                st_status = "online"
+                lat_min = max(0, int((b_end - frame_dt).total_seconds() / 60.0))
+                polled_iso = None
+                recorded_count += 1
+                online_count += 1
             else:
                 st_status = "no_data"
                 lat_min = None

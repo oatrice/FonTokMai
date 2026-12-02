@@ -5,6 +5,48 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.78.0] - 2026-12-01
+
+### Added
+- **Radar Frames WebP Proxy & Caching Endpoint (#354)**:
+  - Added REST endpoint `GET /api/v1/radar/stations/{station_code}/frames` returning metadata and WebP URLs for the latest 6 consecutive radar frames with `Cache-Control: public, max-age=300`.
+  - Added image proxy endpoint `GET /api/v1/radar/stations/{station_code}/frames/{frame_id}.webp` streaming high-performance WebP images with in-memory LRU caching and HTTP cache headers.
+  - Upgraded TMD radar caching pipeline (`TMDCacheMixin`) to compress raw radar frames into WebP format (>60% bandwidth reduction compared to raw TMD JPG/PNG).
+  - Added Pydantic schemas `RadarFrameItem` and `RadarFramesResponse` in `app/schemas/radar.py` with full OpenAPI documentation support.
+- **Vercel Dual Deployment in GitLab CI**:
+  - Added `deploy_vercel` job in `.gitlab-ci.yml` supporting Vercel CLI deployments for `dev`, `staging`, and `main` (`--prod`).
+  - Configured project-level variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` with automatic token checking.
+- **Live TMD Radar Sync Result Summary & Progress (#360)**:
+  - Updated `fetch_tmd_radar_routine()` in `backend/app/scheduler_tasks.py` to record per-station execution outcomes and return a comprehensive summary dictionary (`total`, `succeeded`, `failed`, `duration_s`, `stations`).
+  - Updated `POST /api/v1/admin/radar/sync` in `backend/app/routers/admin_radar.py` to return the execution summary payload.
+  - Added real-time sync result banner to `/admin/radar` dashboard displaying total/succeeded station counts, execution duration, and badges for any failed stations.
+  - Added unit test `test_admin_radar_sync_endpoint_returns_summary` in `backend/tests/test_admin_radar_router.py`.
+
+- **24-Hour Radar Station Health Timeline Dedicated Refresh Button & Auto-Polling (#359)**:
+  - Added dedicated section-level refresh button ("รีเฟรชไทม์ไลน์") in Section 1.5 of `/admin/radar` allowing operators to re-fetch station health timeline data without reloading the entire page.
+  - Added optional 60-second auto-refresh polling toggle ("Auto 60s") with active visual pulse indicator and automatic timer cleanup on unmount.
+
+### Fixed
+- **Radar Health Timeline & Stations Endpoint Resilience**:
+  - Added exception handling and automatic fallback to `KNOWN_TMD_RADAR_PRESETS` in `backend/app/routers/admin_radar_health.py` and `backend/app/routers/admin_radar.py` when database connection is slow, sleeping, or unreachable.
+  - Added 5-second connection timeout to asyncpg engine kwargs in `backend/app/database.py` to prevent hanging requests.
+  - Fixed empty `stations: []` fallback on `/api/admin/radar/health-timeline` and aligned station counts between top KPI cards and coverage map.
+- **Automated Git Tagging in GitLab CI (#358)**:
+  - Updated `auto_git_tag` job in `.gitlab-ci.yml` to authenticate using `CI_GITLAB_TOKEN` variable with `PRIVATE-TOKEN:` header.
+  - Added strict HTTP status validation (`HTTP 201 Created`) and error handling to prevent silent 403 failures.
+- **24-Hour Radar Station Health & Uptime Reconciliation**:
+  - Fixed false 100% uptime survivor bias in `backend/app/routers/admin_radar_health.py` by reconciling stale radar cache (>60m latency) with actual `offline` status across past buckets and the current 15-minute slot.
+  - Aligned permanently disabled stations (e.g. `cmi240`) to evaluate to 0% uptime and offline segments matching the live dashboard overview cards.
+  - Added continuous health check recording across fresh and unchanged cache skips in `backend/app/services/tmd_radar/cache.py` and `backend/app/scheduler_tasks.py`.
+  - Added sampling interval indicators `({total_polls}/96 ช่วง)` to the timeline station cards on `/admin/radar`.
+- **Prevent Test Suite Side Effects on GCP Cloud Scheduler (#363)**:
+  - Added root `backend/conftest.py` and `backend/pytest.ini` so `pytest` blocks live `googleapis.com` / GCP calls and isolates test runs from GCP Cloud Scheduler state.
+  - Added `backend/tests/test_gcp_test_guard.py` and expanded `backend/tests/test_worker_shutdown.py` and `backend/test_budget_webhook.py` to enforce the test isolation guard.
+- **Non-Expiring Pub/Sub Budget Alert Push Subscription (#364)**:
+  - Updated `backend/scripts/setup_budget_alert.sh` and `docs/runbook_pubsub_setup.md` to provision `billing-alerts-push-sub` with non-expiring configuration and document IAM `roles/cloudscheduler.admin` permissions.
+  - Added `backend/tests/test_setup_budget_alert.py` to test script flags and dry-run behavior.
+
+
 ## [0.77.6] - 2026-11-17
 
 ### Fixed

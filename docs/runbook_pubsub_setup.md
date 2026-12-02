@@ -36,7 +36,7 @@ echo "Target Cloud Run URL: ${CLOUD_RUN_URL}"
 ### Step 2.2: Ensure Billing Service Account Has Publisher Permissions
 
 ```bash
-BILLING_SA="serviceAccount:billing-export@system.gserviceaccount.com"
+BILLING_SA="serviceAccount:billing-budget-alert@system.gserviceaccount.com"
 
 gcloud pubsub topics add-iam-policy-binding billing-alerts \
   --project=fonmayang \
@@ -44,7 +44,11 @@ gcloud pubsub topics add-iam-policy-binding billing-alerts \
   --role="roles/pubsub.publisher"
 ```
 
-### Step 2.3: Create or Update the Push Subscription
+### Step 2.3: Create or Update the Non-Expiring Push Subscription
+
+> [!NOTE]
+> Always set `--expiration-period=never`. Without it, GCP auto-deletes inactive Pub/Sub subscriptions after 31 days (`Subscriber.InternalExpireInactiveSubscription`).
+> If migrating from a legacy `billing-alerts-sub` subscription, delete `billing-alerts-sub` after verifying `billing-alerts-push-sub` to prevent duplicate deliveries.
 
 Execute the following command to create the subscription targeting `/api/v1/internal/budget-alert`:
 
@@ -54,16 +58,24 @@ gcloud pubsub subscriptions create billing-alerts-push-sub \
   --push-endpoint="${CLOUD_RUN_URL}/api/v1/internal/budget-alert" \
   --ack-deadline=60 \
   --message-retention-duration=10m \
+  --expiration-period=never \
   --project=fonmayang
 ```
 
-If the subscription `billing-alerts-push-sub` already exists, update its endpoint:
+If the subscription `billing-alerts-push-sub` already exists, update both its push endpoint and expiration policy:
 
 ```bash
 gcloud pubsub subscriptions modify-push-config billing-alerts-push-sub \
   --project=fonmayang \
   --push-endpoint="${CLOUD_RUN_URL}/api/v1/internal/budget-alert"
+
+gcloud pubsub subscriptions update billing-alerts-push-sub \
+  --project=fonmayang \
+  --expiration-period=never
 ```
+
+> [!IMPORTANT]
+> **OIDC Push Auth Note:** Without `--push-auth-service-account`, Pub/Sub push relies on `allUsers` invoker access on `fontokmai-api`. Once a 100% budget breach revokes `allUsers`, subsequent push deliveries receive HTTP `403` even though `gcp-sa-pubsub` holds `roles/run.invoker`, until `/restore_public_access` restores `allUsers`.
 
 ### Step 2.4: Verify Cloud Run Runtime Permissions
 
@@ -83,17 +95,18 @@ gcloud run services add-iam-policy-binding fontokmai-api \
   --role="roles/run.admin"
 ```
 
-### Step 2.5: Dry-Run Verification
+### Step 2.5: Safe Dry-Run Verification
 
-Send a mock budget message (warning threshold 85%) to verify delivery:
+> [!WARNING]
+> Pass **raw JSON** (NOT pre-`base64`-encoded) to `gcloud pubsub topics publish --message=...`, because Pub/Sub base64-encodes `message.data` automatically on push delivery.
+> Use a safe `0.50` (`< 80%`) payload when testing Production so it neither revokes `allUsers` (`>= 100%`) nor dispatches a warning alert (`80%..99%`). Note that any `ratio < 0.80` payload resets `budget_alert_80_sent` / `emergency_shutdown` to `False` if currently `True` in DB (`budget_webhook.py`), so inspect `system_settings` before and after testing.
+
+Send a safe mock budget message (50% threshold) to verify end-to-end delivery:
 
 ```bash
-# Base64 encoded payload: {"budgetDisplayName":"Test Budget","alertThresholdExceeded":0.85,"costAmount":25.5,"budgetAmount":30.0,"currencyCode":"THB"}
-MOCK_DATA=$(echo -n '{"budgetDisplayName":"fontokmai-api-monthly-budget","alertThresholdExceeded":0.85,"costAmount":25.5,"budgetAmount":30.0,"currencyCode":"THB"}' | base64)
-
 gcloud pubsub topics publish billing-alerts \
   --project=fonmayang \
-  --message="$MOCK_DATA"
+  --message='{"budgetDisplayName":"fontokmai-api-monthly-budget","alertThresholdExceeded":0.50,"costAmount":15.0,"budgetAmount":30.0,"currencyCode":"THB"}'
 ```
 
 Verify in Cloud Run logs that the warning notification is processed and Telegram alert is dispatched:

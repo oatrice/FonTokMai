@@ -233,11 +233,11 @@ class TMDCacheMixin:
         from google.cloud import storage
         return storage.Client()
 
-    async def save_polled_frame(self, image_bytes: bytes) -> str:
+    async def save_polled_frame(self, image_bytes: bytes, extension: str = "gif", content_type: str = "image/gif") -> str:
         """Saves a polled image byte sequence to Google Cloud Storage with a timestamp."""
         
         timestamp = int(time.time())
-        filename = f"radar/{self.station_code}/{self.station_code}_{timestamp}.gif"
+        filename = f"radar/{self.station_code}/{self.station_code}_{timestamp}.{extension}"
         bucket_name = os.getenv("FIREBASE_STORAGE_BUCKET", "fonmayang.firebasestorage.app")
         
         # Use sync GCS upload with asyncio.to_thread
@@ -246,7 +246,7 @@ class TMDCacheMixin:
         blob = bucket.blob(filename)
         
         import asyncio
-        await asyncio.to_thread(blob.upload_from_string, image_bytes, content_type="image/gif")
+        await asyncio.to_thread(blob.upload_from_string, image_bytes, content_type=content_type)
         
         return filename
         
@@ -270,7 +270,8 @@ class TMDCacheMixin:
             for blob in blobs:
                 try:
                     base_name = blob.name.split("/")[-1]
-                    ts_str = base_name.replace(f"{self.station_code}_", "").replace(".gif", "")
+                    raw_ts = base_name.replace(f"{self.station_code}_", "")
+                    ts_str = os.path.splitext(raw_ts)[0]
                     blob_ts = int(ts_str)
                     if blob_ts < cutoff_time:
                         blob.delete()
@@ -319,6 +320,19 @@ class TMDCacheMixin:
         if not force and len(frames) >= 6 and (now_ts - latest_ts) < 1200:
             logger.debug(f"[{station}] Cache is fresh (latest_ts={latest_ts}, age={now_ts - latest_ts}s). Skipping update.")
             result["reason"] = "fresh"
+            try:
+                now_utc = datetime.now(timezone.utc)
+                latency_min = max(0, int((now_utc.timestamp() - float(latest_ts)) / 60.0))
+                status = "online" if latency_min <= 30 else ("delayed" if latency_min <= 60 else "offline")
+                async with get_repo_context() as repo:
+                    await repo.persist_health_record(
+                        station_code=station,
+                        polled_at=now_utc,
+                        latency_minutes=latency_min,
+                        status=status
+                    )
+            except Exception as he:
+                logger.warning(f"[{station}] Could not persist station health record on fresh skip: {he}")
             return result
 
         # 2. Fetch static image bytes
@@ -387,6 +401,19 @@ class TMDCacheMixin:
         if not force and not needs_fallback and ((ts and ts <= latest_ts) or not static_bytes):
             logger.debug(f"[{station}] Image unchanged or unavailable (ts {ts}). Skipping.")
             result["reason"] = "unchanged"
+            try:
+                now_utc = datetime.now(timezone.utc)
+                latency_min = max(0, int((now_utc.timestamp() - float(latest_ts)) / 60.0)) if latest_ts else None
+                status = "online" if (latency_min is not None and latency_min <= 30) else ("delayed" if (latency_min is not None and latency_min <= 60) else "offline")
+                async with get_repo_context() as repo:
+                    await repo.persist_health_record(
+                        station_code=station,
+                        polled_at=now_utc,
+                        latency_minutes=latency_min,
+                        status=status
+                    )
+            except Exception as he:
+                logger.warning(f"[{station}] Could not persist station health record on unchanged skip: {he}")
             return result
 
         new_url = None
@@ -434,11 +461,15 @@ class TMDCacheMixin:
             if (scy + sch <= frame_to_save.shape[0]) and (scx + scw <= frame_to_save.shape[1]):
                 frame_to_save = frame_to_save[scy:scy + sch, scx:scx + scw]
                 
-            is_success, buffer = cv2.imencode(".jpg", cv2.cvtColor(frame_to_save, cv2.COLOR_RGB2BGR))
+            is_success, buffer = cv2.imencode(".webp", cv2.cvtColor(frame_to_save, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_WEBP_QUALITY, 80])
             if is_success:
-                new_url = await self.save_polled_frame(buffer.tobytes())
+                new_url = await self.save_polled_frame(buffer.tobytes(), extension="webp", content_type="image/webp")
             else:
-                new_url = await self.save_polled_frame(static_bytes)
+                is_success, buffer = cv2.imencode(".jpg", cv2.cvtColor(frame_to_save, cv2.COLOR_RGB2BGR))
+                if is_success:
+                    new_url = await self.save_polled_frame(buffer.tobytes(), extension="jpg", content_type="image/jpeg")
+                else:
+                    new_url = await self.save_polled_frame(static_bytes)
             # ────────────────────────────────────────────────────────────────
             
             frames.insert(0, {"url": new_url, "timestamp": ts})
@@ -510,9 +541,13 @@ class TMDCacheMixin:
                             f"< crop ({lch},{lcw}). Saving full frame."
                         )
                         f_save = f_norm
-                    is_success, buffer = cv2.imencode(".png", cv2.cvtColor(f_save, cv2.COLOR_RGB2BGR))
+                    is_success, buffer = cv2.imencode(".webp", cv2.cvtColor(f_save, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_WEBP_QUALITY, 80])
                     if is_success:
-                        f_url = await self.save_polled_frame(buffer.tobytes())
+                        f_url = await self.save_polled_frame(buffer.tobytes(), extension="webp", content_type="image/webp")
+                    else:
+                        is_success, buffer = cv2.imencode(".png", cv2.cvtColor(f_save, cv2.COLOR_RGB2BGR))
+                        if is_success:
+                            f_url = await self.save_polled_frame(buffer.tobytes(), extension="png", content_type="image/png")
                         new_frames_list.append({"url": f_url, "timestamp": f_ts})
 
                 if new_frames_list:
@@ -573,9 +608,10 @@ class TMDCacheMixin:
             try:
                 now_utc = datetime.now(timezone.utc)
                 latency_min = None
-                if ts:
+                latest_frame_ts = frames[0].get("timestamp") if (frames and isinstance(frames, list) and len(frames) > 0) else ts
+                if latest_frame_ts:
                     try:
-                        latency_min = max(0, int((now_utc.timestamp() - float(ts)) / 60.0))
+                        latency_min = max(0, int((now_utc.timestamp() - float(latest_frame_ts)) / 60.0))
                     except Exception:
                         pass
                 status = "online" if (latency_min is not None and latency_min <= 30) else ("delayed" if (latency_min is not None and latency_min <= 60) else "offline")
