@@ -240,8 +240,8 @@ async def test_gif_fallback_saves_frames_and_ocrs_only_newest(monkeypatch):
     assert saved_frames[0]["timestamp"] == int(loop_ts.timestamp())
     assert saved_frames[1]["timestamp"] == int(loop_ts.timestamp()) - 900
 
-    # Performance guard: OCR runs once for the newest frame, not once per frame.
-    assert _FakeOCR.calls == 1
+    # The page timestamp is authoritative: no OCR round-trip in the fallback path.
+    assert _FakeOCR.calls == 0
     assert processor.save_polled_frame.await_count == 6
 
 
