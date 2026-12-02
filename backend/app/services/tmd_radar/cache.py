@@ -317,7 +317,12 @@ class TMDCacheMixin:
             latest_ts = 0
 
         # Skip fetch if cache is fresh, has full 6 frames, and force is False
-        if not force and len(frames) >= 6 and (now_ts - latest_ts) < 1200:
+        # TMD publishes a new frame every 15 min. The old 20-min window meant a
+        # 15-min scheduler tick always found the cache "fresh" and skipped the
+        # frame it just published. Skip only inside a short guard window so
+        # retries do not duplicate work but every cadence tick is fetched.
+        fresh_skip_seconds = int(os.getenv("RADAR_FRESH_SKIP_SECONDS", "600"))
+        if not force and len(frames) >= 6 and (now_ts - latest_ts) < fresh_skip_seconds:
             logger.debug(f"[{station}] Cache is fresh (latest_ts={latest_ts}, age={now_ts - latest_ts}s). Skipping update.")
             result["reason"] = "fresh"
             try:
@@ -487,14 +492,31 @@ class TMDCacheMixin:
                 recent_fallback.reverse()
 
                 new_frames_list = []
-                base_ts = ts if ts else now_ts
+                # The loop GIF page carries an authoritative timestamp (v=YYMMDD_HHMM,
+                # Bangkok time).  Frames follow a fixed 15-minute cadence, so we OCR
+                # only the newest frame and derive the rest — running OCR on all six
+                # frames cost 1-3 s each and was the main reason the worker blew its
+                # 55 s budget (issue #369).
+                base_ts = None
+                if fallback_dt is not None:
+                    candidate_ts = int(fallback_dt.timestamp())
+                    # Guard against a mis-parsed page timestamp.
+                    if now_ts - 6 * 3600 <= candidate_ts <= now_ts + 3600:
+                        base_ts = candidate_ts
+                if base_ts is None:
+                    base_ts = ts if ts else now_ts
+
+                newest_ts = await ocr_svc.get_frame_timestamp(recent_fallback[0], fallback_ts=base_ts)
+                if newest_ts is not None:
+                    base_ts = newest_ts
+
                 # Crop parameters for loop frames
                 lcy = self.config.loop_crop_y
                 lcx = self.config.loop_crop_x
                 lch = self.config.loop_crop_height
                 lcw = self.config.loop_crop_width
                 for i, f_img in enumerate(recent_fallback):
-                    f_ts = await ocr_svc.get_frame_timestamp(f_img, fallback_ts=base_ts - i * 900)
+                    f_ts = base_ts - i * 900
                     # ── Crop to loop_crop region before saving ──────────────────
                     # Raw GIF frames are full-image (e.g. 1920×1600). Saving them
                     # uncropped causes GPS pin coordinates (computed from 728×728
@@ -545,11 +567,17 @@ class TMDCacheMixin:
                     is_success, buffer = cv2.imencode(".webp", cv2.cvtColor(f_save, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_WEBP_QUALITY, 80])
                     if is_success:
                         f_url = await self.save_polled_frame(buffer.tobytes(), extension="webp", content_type="image/webp")
+                        fallback_file_size = len(buffer.tobytes())
                     else:
                         is_success, buffer = cv2.imencode(".png", cv2.cvtColor(f_save, cv2.COLOR_RGB2BGR))
-                        if is_success:
-                            f_url = await self.save_polled_frame(buffer.tobytes(), extension="png", content_type="image/png")
-                        fallback_file_size = len(buffer.tobytes()) if is_success else None
+                        if not is_success:
+                            # Encoding failed for both formats — drop this frame instead of
+                            # crashing the whole station (regression fixed here: the old code
+                            # left fallback_file_size unbound when WebP succeeded).
+                            logger.error(f"[{station}] Could not encode GIF frame {i}; skipping")
+                            continue
+                        f_url = await self.save_polled_frame(buffer.tobytes(), extension="png", content_type="image/png")
+                        fallback_file_size = len(buffer.tobytes())
                     new_frames_list.append({"url": f_url, "timestamp": f_ts, "file_size_bytes": fallback_file_size})
 
                 if new_frames_list:
@@ -650,7 +678,9 @@ class TMDCacheMixin:
     @staticmethod
     def parse_html_timestamp(html: str) -> Optional[datetime]:
         """Parse TMD station PHP embed version string, e.g. v=250626_1030 → UTC datetime."""
-        match = re.search(r'v=(\d{6})_(\d{4})', html)
+        # Some station pages render "v= 261202_2230" (space after '='),
+        # others "v=261202_2230" — tolerate optional whitespace.
+        match = re.search(r'v=\s*(\d{6})_(\d{4})', html)
         if not match:
             return None
         date_str = match.group(1)
