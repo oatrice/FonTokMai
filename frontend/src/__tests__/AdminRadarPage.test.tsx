@@ -68,22 +68,22 @@ const mockStatusResponse = {
 beforeEach(() => {
   global.fetch = jest.fn((input: any) => {
     const url = String(input);
-    if (url.includes("/api/v1/admin/radar/stations")) {
+    if (url.includes("/api/admin/radar/stations")) {
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve(mockDbStations),
       } as any);
     }
-    if (url.includes("/api/admin/radar")) {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockStatusResponse),
-      } as any);
-    }
-    if (url.includes("/api/v1/admin/radar/presets")) {
+    if (url.includes("/api/admin/radar/presets")) {
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve([]),
+      } as any);
+    }
+    if (url.endsWith("/api/admin/radar")) {
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(mockStatusResponse),
       } as any);
     }
     return Promise.resolve({

@@ -15,6 +15,7 @@ Admin and on-call operational reference for the FonMaYang system.
 7. [Scheduler Jobs](#7-scheduler-jobs)
 8. [Future Identity & KYC Strategy](#8-future-identity--kyc-strategy)
 9. [Dynamic Radar Station Management (Neon DB + Admin Web Portal)](#9-dynamic-radar-station-management-neon-db--admin-web-portal)
+10. [Admin Dashboard Authentication](#10-admin-dashboard-authentication)
 
 ---
 
@@ -303,3 +304,16 @@ flowchart TD
     A2 -->|4. Confirm & Save| API
     API -->|5. UPSERT Station Data| Neon
 ```
+
+---
+
+## 10. Admin Dashboard Authentication
+
+Admin pages (`/admin/*`) require a login session; admin APIs on the backend require the `x-cron-secret` header.
+
+- Login: `https://<frontend>/admin/login` with `ADMIN_DASHBOARD_PASSWORD` (falls back to `CRON_SECRET` when unset).
+- Sessions last 12 hours and can be ended with **Logout** in the admin navbar.
+- Backend check: `curl -H "x-cron-secret: $CRON_SECRET" https://<backend>/api/v1/admin/rain-alert-log`.
+- A `503` from the login endpoint means neither `ADMIN_DASHBOARD_PASSWORD` nor `CRON_SECRET` is configured on the frontend.
+
+Full details: [docs/admin-auth.md](docs/admin-auth.md).

@@ -453,7 +453,7 @@ export function RadarCalibrationMap({
   // Azimuthal reprojection center pixel (computed from crop calibrated to antenna crosshair)
   const centerPixelX = crop.x + crop.width / 2;
   const centerPixelY = crop.y + crop.height / 2;
-  const proxyImageUrl = `/api/v1/admin/radar/proxy-image/${stationCode}`;
+  const proxyImageUrl = `/api/admin/radar/proxy-image/${stationCode}`;
 
   // ── Init Leaflet map (once) ────────────────────────────────────────────────
   useEffect(() => {

@@ -101,6 +101,16 @@ const MOCK_CLUSTERS = {
 
 // ── Setup: intercept all API calls ─────────────────────────────────────────────
 
+const E2E_ADMIN_PASSWORD =
+  process.env.ADMIN_DASHBOARD_PASSWORD || "e2e-admin-password";
+
+async function loginAsAdmin(page: Page) {
+  const response = await page.request.post("http://localhost:3005/api/admin/login", {
+    data: { password: E2E_ADMIN_PASSWORD },
+  });
+  expect(response.ok()).toBeTruthy();
+}
+
 async function setupApiMocks(page: Page) {
   // Catch health status check
   await page.route("**/health", async (route) => {
@@ -114,8 +124,12 @@ async function setupApiMocks(page: Page) {
     });
   });
 
-  // Catch relative Next.js API proxy paths
-  await page.route("**/api/admin/radar*", async (route) => {
+  // Catch-all first; Playwright gives precedence to the last matching route.
+  await page.route("**/api/admin/radar/**", async (route) => {
+    await route.fulfill({ json: { status: "ok" }, status: 200 });
+  });
+
+  await page.route("**/api/admin/radar", async (route) => {
     await route.fulfill({
       json: {
         stations: MOCK_STATIONS.stations,
@@ -125,11 +139,7 @@ async function setupApiMocks(page: Page) {
     });
   });
 
-  await page.route("**/api/v1/admin/radar/*", async (route) => {
-    await route.fulfill({ json: { status: "ok" }, status: 200 });
-  });
-
-  await page.route("**/api/v1/admin/radar/stations", async (route) => {
+  await page.route("**/api/admin/radar/stations", async (route) => {
     await route.fulfill({
       json: MOCK_STATIONS.stations.map(s => ({
         ...s,
@@ -140,8 +150,12 @@ async function setupApiMocks(page: Page) {
     });
   });
 
-  await page.route("**/api/v1/admin/radar/presets", async (route) => {
+  await page.route("**/api/admin/radar/presets", async (route) => {
     await route.fulfill({ json: [], status: 200 });
+  });
+
+  await page.route("**/api/admin/radar/health-timeline", async (route) => {
+    await route.fulfill({ json: { stations: [] }, status: 200 });
   });
 
   // Catch general public radar API calls
@@ -162,6 +176,7 @@ test.describe("Admin Radar Page /admin/radar", () => {
 
   test.beforeEach(async ({ page }) => {
     await setupApiMocks(page);
+    await loginAsAdmin(page);
     await page.goto("/admin/radar");
     // Wait for the SVG map to fully render
     await page.waitForSelector("svg[role='img']", { timeout: 10000 });

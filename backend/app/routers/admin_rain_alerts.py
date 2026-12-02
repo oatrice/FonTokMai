@@ -9,13 +9,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.admin_auth import require_admin_secret
 from app.database import AsyncSessionLocal
 from app.models import RainAlertLog
 from app.services.radar_snapshot_service import generate_signed_url
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Admin Rain Alerts"])
+router = APIRouter(
+    tags=["Admin Rain Alerts"],
+    dependencies=[Depends(require_admin_secret)],
+)
 
 
 async def get_async_db():

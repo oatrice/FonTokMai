@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { headers } from "next/headers";
+import { requireAdminApi } from "@/lib/admin-api";
 
 /**
  * Next.js API Route — Proxy for GCP billing costs endpoint (Issue #211).
@@ -10,6 +11,9 @@ import { headers } from "next/headers";
  * Falls back to mock data when backend is unreachable.
  */
 export async function GET(req: NextRequest) {
+  const unauthorized = await requireAdminApi(req);
+  if (unauthorized) return unauthorized;
+
   const { searchParams } = new URL(req.url);
   const period = searchParams.get("period") || "current_month";
   const forceRefresh = searchParams.get("force_refresh") || "false";

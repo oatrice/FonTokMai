@@ -9,6 +9,7 @@ from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
+from app.core.admin_auth import require_admin_secret
 from app.database import AsyncSessionLocal
 from app.repositories.radar import RadarStationRepository
 from app.services.tmd_radar.auto_calibration import AutoCalibrationService
@@ -16,7 +17,10 @@ from app.services.tmd_radar_catalog import KNOWN_TMD_RADAR_PRESETS
 from app.services.tmd_radar_registry import radar_registry
 from app.services.weather_manager import invalidate_station_memory_cache
 
-router = APIRouter(tags=["Admin Radar"])
+router = APIRouter(
+    tags=["Admin Radar"],
+    dependencies=[Depends(require_admin_secret)],
+)
 
 async def get_async_db():
     async with AsyncSessionLocal() as session:
@@ -499,6 +503,6 @@ async def sync_live_tmd_radar():
 
 
 from .admin_radar_health import router as health_router
-router.include_router(health_router)
+router.include_router(health_router, dependencies=[Depends(require_admin_secret)])
 
 

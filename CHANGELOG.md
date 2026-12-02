@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-02
+
+### Added
+- **Admin Dashboard Authentication**:
+  - Added `ADMIN_DASHBOARD_PASSWORD`-protected login at `/admin/login` with an HMAC-signed, HttpOnly session cookie (12-hour TTL, `ADMIN_SESSION_SECRET` optional). Falls back to `CRON_SECRET` when no dedicated password is configured.
+  - Added `proxy.ts` guarding every `/admin/*` page and `/api/admin/*` route; anonymous visitors are redirected to the login page and API calls receive `401`.
+  - Added a Logout action to the admin navigation and a session check inside each admin proxy route (defence in depth).
+
+### Security
+- **Admin API secret enforcement**:
+  - `GET /api/v1/admin/rain-alert-log`, its snapshot redirect, and every `/api/v1/admin/radar/*` endpoint (including `health-timeline`) now require the `x-cron-secret` header; the guard fails closed when `CRON_SECRET` is unset.
+  - All browser calls to admin radar endpoints now go through server-side Next.js proxies that attach the secret, so `CRON_SECRET` is never exposed to the client.
+
 ## [0.80.0] - 2026-12-02
 
 ### Added

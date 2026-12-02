@@ -54,11 +54,13 @@ async def client():
         async with session_factory() as session:
             yield session
 
+    from app.core.admin_auth import require_admin_secret
     from app.routers.admin_radar import get_async_db as admin_get_db
     from app.routers.admin_radar_health import get_async_db as health_get_db
     from app.dependencies import get_location_repo
     app.dependency_overrides[admin_get_db] = override_get_db
     app.dependency_overrides[health_get_db] = override_get_db
+    app.dependency_overrides[require_admin_secret] = lambda: None
 
     async def override_get_location_repo():
         async with session_factory() as session:

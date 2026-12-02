@@ -4,6 +4,7 @@
 PROJECT_ID=${GCP_PROJECT:-"fonmayang"}
 LOCATION=${GCP_LOCATION:-"asia-southeast1"}
 QUEUE_NAME=${CLOUD_TASKS_QUEUE:-"webhook-worker-queue"}
+RUNTIME_SA=${CLOUD_RUN_SERVICE_ACCOUNT:-"cloud-run-runtime@${PROJECT_ID}.iam.gserviceaccount.com"}
 
 echo "=================================================="
 echo "☁️  Configuring Google Cloud Tasks"
@@ -11,12 +12,13 @@ echo "Project: $PROJECT_ID | Location: $LOCATION"
 echo "=================================================="
 
 # Check if queue exists
-gcloud tasks queues describe $QUEUE_NAME --location=$LOCATION > /dev/null 2>&1
+gcloud tasks queues describe $QUEUE_NAME --location=$LOCATION --project="$PROJECT_ID" > /dev/null 2>&1
 
 if [ $? -eq 0 ]; then
   echo "🔄 Queue '$QUEUE_NAME' already exists. Updating configuration..."
   gcloud tasks queues update $QUEUE_NAME \
     --location=$LOCATION \
+    --project="$PROJECT_ID" \
     --max-attempts=3 \
     --min-backoff=10s \
     --max-backoff=300s \
@@ -26,6 +28,7 @@ else
   echo "✨ Creating new queue '$QUEUE_NAME'..."
   gcloud tasks queues create $QUEUE_NAME \
     --location=$LOCATION \
+    --project="$PROJECT_ID" \
     --max-attempts=3 \
     --min-backoff=10s \
     --max-backoff=300s \
@@ -45,9 +48,25 @@ else
   gcloud storage buckets create "gs://$SNAPSHOT_BUCKET" \
     --project="$PROJECT_ID" \
     --location="$LOCATION" \
-    --uniform-bucket-level-access
+    --uniform-bucket-level-access \
+    --public-access-prevention
   echo "  ✅ Bucket created."
 fi
+
+# The Cloud Run runtime SA needs object access on the bucket, and the ability to
+# sign V4 URLs for itself (V4 signing calls iam.serviceAccounts.signBlob).
+echo "  🔐 Granting bucket access to $RUNTIME_SA..."
+gcloud storage buckets add-iam-policy-binding "gs://$SNAPSHOT_BUCKET" \
+  --project="$PROJECT_ID" \
+  --member="serviceAccount:$RUNTIME_SA" \
+  --role="roles/storage.objectAdmin" > /dev/null
+echo "  ✅ Storage Object Admin on gs://$SNAPSHOT_BUCKET"
+
+gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" \
+  --project="$PROJECT_ID" \
+  --member="serviceAccount:$RUNTIME_SA" \
+  --role="roles/iam.serviceAccountTokenCreator" > /dev/null
+echo "  ✅ Service Account Token Creator (signed URL support)"
 
 # ─────────────────────────────────────────────────────
 # Cloud Logging Exclusion Filters (Issue #69)
