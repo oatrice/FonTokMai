@@ -39,8 +39,11 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
-        source: "/api/:path*",
-        destination: `${backendUrl}/api/:path*`,
+        // Backend API namespace only. `/api/admin/*` is served by local
+        // route handlers, and a broader `/api/:path*` rewrite would win over
+        // the dynamic admin proxy routes (afterFiles runs before dynamic routes).
+        source: "/api/v1/:path*",
+        destination: `${backendUrl}/api/v1/:path*`,
       },
       {
         source: "/auth/:path*",
