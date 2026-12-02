@@ -212,7 +212,7 @@ deploy_cloud_run:
           -d url="${CLOUD_RUN_URL}/api/v1/telegram/webhook"
         echo "Updating Production Cloud Scheduler Jobs..."
         chmod +x scripts/setup_schedulers.sh
-        CLOUD_RUN_SERVICE="$DEPLOYED_SERVICE" ./scripts/setup_schedulers.sh
+        CLOUD_RUN_SERVICE="$DEPLOYED_SERVICE" CRON_SECRET="${CRON_SECRET_PROD:-$CRON_SECRET}" ./scripts/setup_schedulers.sh
       else
         echo "ℹ️ Skipping Production Webhook and Cloud Scheduler update on non-main branch ($CI_COMMIT_BRANCH)"
       fi
