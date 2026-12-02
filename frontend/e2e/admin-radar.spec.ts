@@ -105,7 +105,7 @@ const E2E_ADMIN_PASSWORD =
   process.env.ADMIN_DASHBOARD_PASSWORD || "e2e-admin-password";
 
 async function loginAsAdmin(page: Page) {
-  const response = await page.request.post("/api/admin/login", {
+  const response = await page.request.post("http://localhost:3005/api/admin/login", {
     data: { password: E2E_ADMIN_PASSWORD },
   });
   expect(response.ok()).toBeTruthy();
