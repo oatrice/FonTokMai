@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.80.0] - 2026-12-02
+
+### Added
+- **Rain Alert History with Radar Snapshots (#348, #349)**:
+  - Added `RainAlertLog` model storing station, trigger time, rain level, evaluation payload, and the GCS blob path of the radar frame served at alert time.
+  - Added `app/services/radar_snapshot_service.py` that captures the nearest station's latest WebP frame, uploads it to `fonmayang-radar-snapshots`, and never raises into the alert delivery path.
+  - Added `GET /api/v1/admin/rain-alert-log` returning the 30-day history with freshly minted 1-hour signed URLs, plus `GET /api/v1/admin/rain-alert-log/{id}/snapshot` redirect for stored snapshots.
+  - Added `/admin/rain-alert-history` admin page with station filter, alert table, and snapshot preview modal; added navigation entry and Next.js API proxy.
+
+### Fixed
+- **Worker Timeout Guard for Cloud Tasks (#351)**:
+  - Wrapped `check_rain_and_alert()` and `fetch_tmd_radar_routine()` in a 55s `asyncio.wait_for` guard (`WORKER_TASK_TIMEOUT_SECONDS`), returning HTTP 200 `{"status": "skipped", "reason": "timeout"}` instead of letting Cloud Run hit its 300s request limit.
+  - Codified Cloud Tasks retry policy in `scripts/setup_gcp.sh` (`--min-backoff=10s --max-backoff=300s --max-doublings=3`) and added the snapshot bucket provisioning step.
+
 ## [0.79.0] - 2026-12-02
 
 ### Added

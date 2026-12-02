@@ -33,6 +33,7 @@ export function GlassNavbar({ onOpenDonation }: GlassNavbarProps = {}) {
   const isCalibrateActive = pathname === "/admin/radar/fine-tune-v2/calibrate";
   const isLocationsActive = pathname === "/admin/locations";
   const isMetricsActive = pathname === "/admin/metrics";
+  const isAlertsActive = pathname === "/admin/rain-alert-history";
 
   return (
     <header suppressHydrationWarning className="sticky top-0 z-50 w-full backdrop-blur-md transform-gpu bg-slate-950/70 border-b border-white/10 shadow-lg">
@@ -115,6 +116,17 @@ export function GlassNavbar({ onOpenDonation }: GlassNavbarProps = {}) {
               >
                 <BarChart3 suppressHydrationWarning className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Metrics</span>
+              </Link>
+              <Link 
+                href="/admin/rain-alert-history" 
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 ${
+                  isAlertsActive
+                    ? "text-sky-300 bg-sky-500/20 border border-sky-500/30 shadow-sm"
+                    : "text-slate-300 hover:text-white hover:bg-white/5"
+                }`}
+              >
+                <CloudRain suppressHydrationWarning className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Alerts</span>
               </Link>
             </div>
 
@@ -213,6 +225,16 @@ export function GlassNavbar({ onOpenDonation }: GlassNavbarProps = {}) {
             >
               <BarChart3 suppressHydrationWarning className="h-4 w-4" aria-hidden="true" />
               <span>Metrics Admin</span>
+            </Link>
+            <Link 
+              href="/admin/rain-alert-history"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex items-center gap-2.5 px-4 py-2.5 text-sm font-semibold rounded-xl ${
+                isAlertsActive ? "text-cyan-400 bg-cyan-500/10 border border-cyan-500/20" : "text-slate-200 hover:bg-white/5"
+              }`}
+            >
+              <CloudRain suppressHydrationWarning className="h-4 w-4" aria-hidden="true" />
+              <span>Rain Alert History</span>
             </Link>
             <div className="border-t border-white/5 my-1" />
             <Link href="/#overview" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-200 hover:bg-white/5 rounded-xl">
