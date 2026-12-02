@@ -207,7 +207,7 @@ class OCRService:
             }
             from app.dependencies import get_http_client
             client = get_http_client()
-            response = await client.post(url, data=payload, files=files, timeout=10.0)
+            response = await client.post(url, data=payload, files=files, timeout=6.0)
 
             # Check for HTTP 429 Too Many Requests (Rate limit / Quota exhausted)
             if response.status_code == 429:
