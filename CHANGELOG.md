@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Admin radar e2e flake (#345)**: the admin radar spec now logs in through Playwright's `baseURL`, waits for `domcontentloaded`, and gates on the map SVG with a 30 s budget while the suite runs with `test.slow()`, so a heavy first paint on a shared MR runner no longer fails as a `page.goto` timeout.
+
 ## [0.81.3] - 2026-12-03
 
 ### Fixed
