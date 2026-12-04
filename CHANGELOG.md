@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Ranong (rng) radar preset (#371)**: added the 240 km Ranong station (1209×945 static/loop frames, 945×945 map crop) to the backend catalog and runtime station registry so the upper Gulf/Andaman coast stays covered after the stale Chumphon (`cmp`) feed is deactivated.
+
 ### Fixed
 - **Admin login had no feedback or redirect (#372)**: `/admin/login` now keeps a "redirecting" state after a successful login and performs a full navigation to the target page, instead of an interrupted `router.replace()` that left the user on the form. Wrong passwords and network errors still show a visible alert.
 
