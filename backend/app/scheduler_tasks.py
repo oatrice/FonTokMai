@@ -18,6 +18,15 @@ logger = logging.getLogger(__name__)
 ALERT_COOLDOWN_MINUTES = int(os.getenv("ALERT_COOLDOWN_MINUTES", "120"))
 RAIN_TRIGGER_THRESHOLD_MM = float(os.getenv("RAIN_TRIGGER_THRESHOLD_MM", "0.5"))
 
+# Issue #27: coarse global models produce rain alerts where TMD radar sees none.
+# They stay available for user-triggered lookups, but proactive alerts skip them
+# (fallback continues to the next endpoint). Comma-separated; empty disables.
+ALERT_BLOCKED_ENDPOINTS = {
+    ep.strip()
+    for ep in os.getenv("ALERT_BLOCKED_ENDPOINTS", "rainbow-global").split(",")
+    if ep.strip()
+}
+
 # Use Thailand timezone for display
 BKK_TZ = ZoneInfo("Asia/Bangkok")
 
@@ -37,7 +46,12 @@ async def _evaluate_location(loc, mock_states, weather_manager, now, sem):
                 if time_since_last_alert < timedelta(minutes=ALERT_COOLDOWN_MINUTES):
                     try:
                         mock_state_pre = mock_states.get(loc.chat_id)
-                        pre_result = await weather_manager.predict_rain(loc.latitude, loc.longitude, mock_state=mock_state_pre, location_name=loc.name)
+                        pre_result = await weather_manager.predict_rain(
+                            loc.latitude, loc.longitude,
+                            mock_state=mock_state_pre,
+                            location_name=loc.name,
+                            excluded_endpoints=ALERT_BLOCKED_ENDPOINTS,
+                        )
                         current_max_rain = pre_result.get("max_rain", 0.0)
                         last_max_rain = loc.last_alert_max_rain or 0.0
 
@@ -63,11 +77,19 @@ async def _evaluate_location(loc, mock_states, weather_manager, now, sem):
 
             if not severity_escalated:
                 mock_state = mock_states.get(loc.chat_id)
-                result = await weather_manager.predict_rain(loc.latitude, loc.longitude, mock_state=mock_state, location_name=loc.name)
+                result = await weather_manager.predict_rain(
+                    loc.latitude, loc.longitude,
+                    mock_state=mock_state,
+                    location_name=loc.name,
+                    excluded_endpoints=ALERT_BLOCKED_ENDPOINTS,
+                )
 
             max_rain = result.get("max_rain", 0.0)
+            endpoint = result.get("endpoint")
+            # Never turn "all providers failed/skipped" into a false all-clear.
+            has_weather_data = endpoint not in (None, "error") and bool(result.get("predictions"))
             if max_rain < RAIN_TRIGGER_THRESHOLD_MM:
-                if loc.last_alert_max_rain and loc.last_alert_max_rain > 0.0:
+                if has_weather_data and loc.last_alert_max_rain and loc.last_alert_max_rain > 0.0:
                     logger.info(f"Sending All-Clear alert for chat_id {loc.chat_id}")
                     loc_name_str = f" '{loc.name.capitalize()}' " if loc.name and loc.name.lower() != "default" else ""
                     text = f"☀️ สภาพอากาศ ณ พิกัด{loc_name_str}เคลียร์แล้ว\n(ไม่มีแนวโน้มฝนตกในขณะนี้)"

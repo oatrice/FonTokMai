@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Global-model false positives in proactive alerts (#27)**: the alert scheduler now skips `rainbow-global` by default (`ALERT_BLOCKED_ENDPOINTS`, comma-separated) and falls through to the next provider, so a coarse global forecast can no longer trigger a rain push when TMD radar/local data is available. User-triggered lookups still use every provider.
+
 ## [0.81.3] - 2026-12-03
 
 ### Fixed
