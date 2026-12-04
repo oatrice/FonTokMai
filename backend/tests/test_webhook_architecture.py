@@ -24,6 +24,25 @@ def test_weather_callbacks_are_acknowledged_before_processing():
         f"Callbacks that hit the weather APIs must ack first: {missing}"
     )
 
+
+def test_webhook_handlers_never_answer_a_callback_twice():
+    """Issue #22: the webhook answers first, so every handler call it makes must
+    carry already_answered=True."""
+    webhook_path = Path(__file__).parent.parent / "app" / "routers" / "webhook.py"
+    content = webhook_path.read_text(encoding="utf-8")
+
+    assert "await telegram.answer_callback_query(query_id" in content
+    handler_calls = [
+        line for line in content.splitlines()
+        if "handle_callback_query(callback_query" in line
+    ]
+    assert handler_calls, "expected the webhook to call handle_callback_query"
+    for line in handler_calls:
+        assert "already_answered=True" in line, (
+            f"handler call can answer twice: {line.strip()}"
+        )
+
+
 def test_webhook_no_direct_background_tasks():
     """
     Ensure that new commands added to _telegram_webhook_impl don't use

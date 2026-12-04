@@ -15,8 +15,10 @@ router = APIRouter(
 
 logger = logging.getLogger(__name__)
 
-# Callbacks whose handling calls the weather APIs (or other slow I/O) must be
-# answered immediately; the rest are cheap DB-only actions and answer inline.
+# Every callback query is acknowledged before any handling work (issue #22):
+# a Cloud Run cold start plus a weather/DB round-trip can let the query expire,
+# which makes Telegram answer 400 Bad Request. The weather-bound prefixes are
+# additionally offloaded to Cloud Tasks and never answer a second time.
 # Regression guard: tests/test_webhook_architecture.py checks this list.
 ACK_FIRST_CALLBACK_PREFIXES = (
     "lock_target_",
@@ -31,6 +33,7 @@ ACK_FIRST_CALLBACK_PREFIXES = (
 
 
 def _callback_toast_text(data: str) -> str:
+    """Toast shown while the button's work runs; empty for instant DB actions."""
     if data.startswith("lock_target_"):
         return "กำลังล็อคเป้ากลุ่มฝน..."
     if data.startswith("unlock_target_"):
@@ -41,7 +44,9 @@ def _callback_toast_text(data: str) -> str:
         return "กำลังดึงข้อมูลเปรียบเทียบ..."
     if data.startswith("presence_ans_"):
         return "กำลังตรวจสอบกลุ่มฝน..."
-    return "กำลังประมวลผล..."
+    if data.startswith(ACK_FIRST_CALLBACK_PREFIXES):
+        return "กำลังประมวลผล..."
+    return ""
 
 from app.routers.webhook_callbacks import handle_callback_query
 from app.routers.webhook_location import process_telegram_location
@@ -122,19 +127,20 @@ async def _telegram_webhook_impl(request: Request, background_tasks: BackgroundT
         query_id = callback_query.get("id")
         data = callback_query.get("data", "")
 
-        # Issue #22: callbacks that hit the weather APIs must be acknowledged
-        # before any network work, otherwise a Cloud Run cold start plus API
-        # latency lets the query expire and Telegram answers 400 Bad Request.
-        if data.startswith(ACK_FIRST_CALLBACK_PREFIXES):
+        # Issue #22: acknowledge every callback before any handling work, so a
+        # Cloud Run cold start plus API latency cannot expire the query.
+        if query_id:
             await telegram.answer_callback_query(query_id, text=_callback_toast_text(data))
 
+        if data.startswith(ACK_FIRST_CALLBACK_PREFIXES):
             from app.services.cloud_tasks import CloudTasksService
             tasks_svc = CloudTasksService()
             if not await tasks_svc.enqueue_task("worker/handle-callback", {"callback_query": callback_query, "already_answered": True}):
                 background_tasks.add_task(handle_callback_query, callback_query, already_answered=True)
             return {"status": "ok"}
 
-        await handle_callback_query(callback_query)
+        # Cheap DB-only actions still run inline but must not answer twice.
+        await handle_callback_query(callback_query, already_answered=True)
         return {"status": "ok"}
 
     if "message" in payload:
