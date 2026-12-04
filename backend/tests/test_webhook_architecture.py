@@ -1,6 +1,29 @@
 import ast
 from pathlib import Path
 
+
+WEATHER_BOUND_CALLBACK_PREFIXES = (
+    "lock_target_",
+    "unlock_target_",
+    "switch_radar_",
+    "switch_global_",
+    "force_api_",
+    "compare_api_",
+    "raw_",
+    "presence_ans_",
+)
+
+
+def test_weather_callbacks_are_acknowledged_before_processing():
+    """Issue #22: any callback that calls the weather APIs must be answered
+    before the slow work starts, otherwise the query expires with a 400."""
+    from app.routers.webhook import ACK_FIRST_CALLBACK_PREFIXES
+
+    missing = [p for p in WEATHER_BOUND_CALLBACK_PREFIXES if p not in ACK_FIRST_CALLBACK_PREFIXES]
+    assert not missing, (
+        f"Callbacks that hit the weather APIs must ack first: {missing}"
+    )
+
 def test_webhook_no_direct_background_tasks():
     """
     Ensure that new commands added to _telegram_webhook_impl don't use
