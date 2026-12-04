@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Global-model false positives in proactive alerts (#27)**: the alert scheduler now skips `rainbow-global` by default (`ALERT_BLOCKED_ENDPOINTS`, comma-separated) and falls through to the next provider, so a coarse global forecast can no longer trigger a rain push when TMD radar/local data is available. User-triggered lookups still use every provider.
+- **Telegram callback answered after slow work (#22)**: every callback query is now answered immediately on receipt, before any database or weather work, so a Cloud Run cold start plus API latency can no longer expire the query and return `400 Bad Request`. Weather-bound buttons (`presence_ans_*` included) then run in Cloud Tasks with `already_answered=True`; cheap DB actions run inline without answering a second time.
 - **Admin login had no feedback or redirect (#372)**: `/admin/login` now keeps a "redirecting" state after a successful login and performs a full navigation to the target page, instead of an interrupted `router.replace()` that left the user on the form. Wrong passwords and network errors still show a visible alert.
 - **Admin radar e2e flake (#345)**: the admin radar spec now logs in through Playwright's `baseURL`, waits for `domcontentloaded`, and gates on the map SVG with a 30 s budget while the suite runs with `test.slow()`, so a heavy first paint on a shared MR runner no longer fails as a `page.goto` timeout.
 
