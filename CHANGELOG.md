@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Ranong (rng) radar preset (#371)**: added the 240 km Ranong station (1209×945 static/loop frames, 945×945 map crop) to the backend catalog and runtime station registry so the upper Gulf/Andaman coast stays covered after the stale Chumphon (`cmp`) feed is deactivated.
+
 ### Fixed
 - **Admin radar e2e flake (#345)**: the admin radar spec now logs in through Playwright's `baseURL`, waits for `domcontentloaded`, and gates on the map SVG with a 30 s budget while the suite runs with `test.slow()`, so a heavy first paint on a shared MR runner no longer fails as a `page.goto` timeout.
 
