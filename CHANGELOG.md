@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Admin login had no feedback or redirect (#372)**: `/admin/login` now keeps a "redirecting" state after a successful login and performs a full navigation to the target page, instead of an interrupted `router.replace()` that left the user on the form. Wrong passwords and network errors still show a visible alert.
+- **Admin radar e2e flake (#345)**: the admin radar spec now logs in through Playwright's `baseURL`, waits for `domcontentloaded`, and gates on the map SVG with a 30 s budget while the suite runs with `test.slow()`, so a heavy first paint on a shared MR runner no longer fails as a `page.goto` timeout.
 
 ## [0.81.3] - 2026-12-03
 
