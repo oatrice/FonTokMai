@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Ranong (rng) radar preset (#371)**: added the 240 km Ranong station (1209×945 static/loop frames, 945×945 map crop) to the backend catalog and runtime station registry so the upper Gulf/Andaman coast stays covered after the stale Chumphon (`cmp`) feed is deactivated.
+
 ## [0.81.3] - 2026-12-03
 
 ### Fixed
