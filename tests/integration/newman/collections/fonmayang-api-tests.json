@@ -320,7 +320,7 @@
 					"script": {
 						"exec": [
 							"var CryptoJS = require('crypto-js');",
-							"var secret = pm.environment.get('STRIPE_WEBHOOK_SECRET') || 'whsec_650bb99cccd0e13b302dd78e415ff759cda70f28a840607ca72351aeb8b76647';",
+							"var secret = pm.environment.get('STRIPE_WEBHOOK_SECRET') || 'whsec_test_placeholder';",
 							"var timestamp = Math.floor(Date.now() / 1000).toString();",
 							"var payload = '{\"id\":\"evt_test_valid_123\",\"object\":\"event\",\"type\":\"checkout.session.completed\",\"data\":{\"object\":{\"id\":\"cs_test_session_valid\",\"amount_total\":1000}}}';",
 							"var signaturePayload = timestamp + '.' + payload;",
