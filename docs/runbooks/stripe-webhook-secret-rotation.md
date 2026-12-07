@@ -1,6 +1,6 @@
 # Runbook — Stripe webhook signing secret rotation (owner-only)
 
-สถานะ: **รอ owner rotate** — agent ไม่ rotate/แก้ Stripe เอง
+สถานะ: **rotated + deployed** — owner rotate แล้ว, deploy และ test webhook ผ่าน; เหลือตรวจ event ย้อนหลัง
 วันที่ตรวจ: 7 ธ.ค. 2026 · ผู้ตรวจ: OpenBot (Advisor) · PR: https://github.com/oatrice/FonTokMai/pull/14
 
 ## 0) ข้อเท็จจริงที่ยืนยันแล้ว
@@ -11,7 +11,7 @@
   `tests/integration/newman/collections/fonmayang-api-tests.json` เป็นค่าเดียวกับที่
   อยู่ใน public GitHub history ตั้งแต่ 23 ก.ย. 2026 → **ถือว่าหลุด**
 - PR #14 ลบค่าที่ hardcode ออกและอ่าน `STRIPE_WEBHOOK_SECRET` จาก env แทน;
-  history เก่ายังมีค่าเดิม จึงต้อง rotate
+  history เก่ายังมีค่าเดิม จึงต้อง rotate — **rotate แล้วเมื่อ 7 ธ.ค. 2026**
 
 ## 1) ก่อน rotate (owner ทำ)
 
@@ -46,24 +46,24 @@ Roll secret ไม่มี undo: secret เก่าจะใช้ไม่ไ
 
 | Field | Value |
 |---|---|
-| วันที่/เวลา (ICT) | |
-| ผู้ rotate | |
-| ผู้อนุมัติ | |
+| วันที่/เวลา (ICT) | 2026-12-07 17:08 |
+| ผู้ rotate | owner |
+| ผู้อนุมัติ | owner |
 | Stripe mode | Live |
-| Endpoint ID | |
+| Endpoint ID | Live endpoint (ดูใน Dashboard) |
 | เหตุผล | secret หลุดใน public git history (23 ก.ย. 2026 – 7 ธ.ค. 2026) |
-| Cloud Run service / revision | |
-| Secret Manager version (ถ้าใช้) | |
-| GitHub Actions secret updated | ☐ |
-| Local `.env` updated | ☐ |
-| Test webhook result | |
-| Log check (no signature errors) | |
-| ตรวจ event ผิดปกติย้อนหลัง | |
-| หมายเหตุ | |
+| Cloud Run service / revision | fontokmai-api / ...-00094-fb2 |
+| Secret Manager version (ถ้าใช้) | — (ใช้ Cloud Run env) |
+| GitHub Actions secret updated | ☑ |
+| Local `.env` updated | ☑ |
+| Test webhook result | 200 `{"status":"success"}` (customer.created) |
+| Log check (no signature errors) | ผ่านจาก response 200; ยังไม่ได้ดู Cloud Run log |
+| ตรวจ event ผิดปกติย้อนหลัง | ยังไม่ได้ตรวจ |
+| หมายเหตุ | GitLab CI var updated; deploy job 18709783062 success; health 200 v0.81.3 commit 3acf5d75 |
 
 ## 4) หลัง rotate
 
-- [ ] ยืนยันว่า secret เก่าใช้ไม่ได้แล้ว
+- [x] ยืนยันว่า secret ใหม่ใช้งานได้ (test webhook 200) — ยังไม่ได้ทดสอบว่า secret เก่าถูกปฏิเสธ
 - [ ] ยืนยันว่า PR #14 ถูกรวม/ค่า hardcode ไม่กลับมา
 - [ ] บันทึกฟอร์มนี้ในที่เก็บ داخล (ไม่ใส่ secret)
 - [ ] ตรวจ Stripe webhook events/logs ย้อนหลังช่วงที่ secret หลุด
