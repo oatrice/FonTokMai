@@ -23,6 +23,8 @@ variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
   # Reused /builds dir caused stale-repo and permission errors on the self-hosted runner
   GIT_STRATEGY: clone
+  # Per-job clone path: a stale root-owned build dir on the Mac runner otherwise breaks checkout
+  GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_PROJECT_PATH/job-$CI_JOB_ID"
 
 
 cache:
