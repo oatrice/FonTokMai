@@ -106,6 +106,27 @@ class SystemUsageEvent(Base):
     )
 
 
+class RainAlertLog(Base):
+    """
+    Audit trail of rain alerts with a persisted radar snapshot reference (Issue #348).
+
+    Only the bucket/blob path is stored. Signed URLs are minted on demand by the
+    admin API so that history older than the 7-day GCS signing limit keeps working.
+    """
+    __tablename__ = "rain_alert_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    station_id = Column(String, index=True, nullable=False)
+    triggered_at = Column(DateTime, index=True, nullable=False)
+    rain_level = Column(Float, default=0.0, nullable=False)
+    storage_path = Column(String, nullable=True)
+    evaluation_json = Column(Text, nullable=True)
+
+    __table_args__ = (
+        Index("ix_rain_alert_logs_station_triggered", "station_id", "triggered_at"),
+    )
+
+
 class ExternalCostConfig(Base):
     """
     Configures non-GCP monthly infrastructure costs (Proxy pools, external weather APIs).
@@ -170,6 +191,25 @@ class RadarLatestCache(Base):
     last_gif_fallback_time = Column(Float, default=0.0, nullable=False)
     source = Column(String, default="api")
 
+class RadarFrame(Base):
+    """
+    Stores individual verified radar frames with OCR timestamps for analytical lookback and client API.
+    """
+    __tablename__ = "radar_frames"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    station_code = Column(String(32), index=True, nullable=False)
+    frame_idx = Column(Integer, nullable=False)
+    url = Column(Text, nullable=False)
+    ocr_timestamp_utc = Column(DateTime, nullable=True)
+    epoch_millis = Column(BigInteger, nullable=True)
+    is_verified = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, nullable=False)
+
+    __table_args__ = (
+        Index("ix_radar_frames_station_idx", "station_code", "frame_idx"),
+    )
+
 class RadarStationModel(Base):
     __tablename__ = "radar_stations"
 
@@ -201,6 +241,23 @@ class RadarStationModel(Base):
     is_active = Column(Integer, default=1, nullable=False) # 1 = True, 0 = False for SQL compatibility
     created_at = Column(DateTime, nullable=True)
     updated_at = Column(DateTime, nullable=True)
+
+    # QuadCalibrationOffset — Rectangle overlay mode (web fine-tune)
+    # Also used by Android KMP for bitmap crop alignment.
+    # offset = shift, scale = stretch. Identity: offset=0, scale=1.
+    quad_offset_lat = Column(Float, nullable=True, default=None)
+    quad_offset_lng = Column(Float, nullable=True, default=None)
+    quad_scale_lat  = Column(Float, nullable=True, default=None)
+    quad_scale_lng  = Column(Float, nullable=True, default=None)
+
+    # AzimuthalCalibration — Azimuthal reprojection mode (web fine-tune only)
+    # Separate because azimuthal only corrects true antenna position offset;
+    # quad_* also compensates for rectangular-stretch projection distortion.
+    az_offset_lat = Column(Float, nullable=True, default=None)
+    az_offset_lng = Column(Float, nullable=True, default=None)
+    az_scale_lat  = Column(Float, nullable=True, default=None)
+    az_scale_lng  = Column(Float, nullable=True, default=None)
+
 
 class SystemConfig(Base):
     __tablename__ = "system_config"
@@ -264,6 +321,23 @@ class RadarFrameCache(Base):
     frame_hash = Column(String, primary_key=True, index=True)
     timestamp = Column(BigInteger, nullable=False)
     created_at = Column(DateTime, nullable=False)
+
+
+class RadarStationHealth(Base):
+    """
+    Historical station health and polling latency log (Issue #347).
+    Maintains a rolling timeline of health checks (online / delayed / offline)
+    over 24-hour periods for dashboard uptime visualization.
+    """
+    __tablename__ = "radar_station_health"
+
+    id = Column(Integer, primary_key=True, autoincrement=True, index=True)
+    station_code = Column(String(32), index=True, nullable=False)
+    polled_at = Column(DateTime, nullable=False)
+    latency_minutes = Column(Integer, nullable=True)   # None = no data
+    status = Column(String(16), nullable=False)         # "online" | "delayed" | "offline"
+
+    __table_args__ = (Index("ix_health_station_time", "station_code", "polled_at"),)
 
 class ApiQuota(Base):
     __tablename__ = "api_quotas"

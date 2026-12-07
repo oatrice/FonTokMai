@@ -14,7 +14,7 @@ try {
 const gitBranch = process.env.VERCEL_GIT_COMMIT_REF || process.env.CI_COMMIT_BRANCH || "dev";
 const envName = gitBranch === "main" ? "production" : gitBranch === "staging" ? "staging" : "development";
 
-let backendUrl = process.env.BACKEND_URL || "http://localhost:8000";
+let backendUrl = process.env.BACKEND_URL || "http://127.0.0.1:8000";
 
 // Auto-correct BACKEND_URL if Vercel injects the 'dev' URL for the 'staging' branch
 if (gitBranch === "staging" && backendUrl.includes("-dev-")) {
@@ -39,8 +39,11 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
-        source: "/api/:path*",
-        destination: `${backendUrl}/api/:path*`,
+        // Backend API namespace only. `/api/admin/*` is served by local
+        // route handlers, and a broader `/api/:path*` rewrite would win over
+        // the dynamic admin proxy routes (afterFiles runs before dynamic routes).
+        source: "/api/v1/:path*",
+        destination: `${backendUrl}/api/v1/:path*`,
       },
       {
         source: "/auth/:path*",

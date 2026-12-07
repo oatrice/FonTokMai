@@ -41,15 +41,25 @@ fi
 : "${ENVIRONMENT:=production}"
 : "${COMMIT_SHA:=${CI_COMMIT_SHORT_SHA:-local}}"
 
+# Environment-scoped cron secrets: dev, staging and production must never share
+# a value. The legacy CRON_SECRET stays as a fallback so an older pipeline or a
+# rollback still deploys a working service during the transition.
+case "$ENVIRONMENT" in
+  development) CRON_SECRET="${CRON_SECRET_DEV:-${CRON_SECRET:-}}" ;;
+  staging) CRON_SECRET="${CRON_SECRET_STAGING:-${CRON_SECRET:-}}" ;;
+  *) CRON_SECRET="${CRON_SECRET_PROD:-${CRON_SECRET:-}}" ;;
+esac
+export CRON_SECRET
+
 : "${CLOUD_RUN_REGION:=asia-southeast1}"
 : "${CLOUD_RUN_SERVICE_ACCOUNT:=cloud-run-runtime@fonmayang.iam.gserviceaccount.com}"
 : "${CLOUD_RUN_ALLOW_UNAUTHENTICATED:=true}"
 : "${CLOUD_RUN_MEMORY:=1Gi}"
 : "${CLOUD_RUN_CPU:=1}"
 : "${CLOUD_RUN_TIMEOUT:=300}"
-: "${CLOUD_RUN_MIN_INSTANCES:=1}"
-: "${CLOUD_RUN_MAX_INSTANCES:=2}"
-: "${CLOUD_RUN_CONCURRENCY:=40}"
+: "${CLOUD_RUN_MIN_INSTANCES:=0}"
+: "${CLOUD_RUN_MAX_INSTANCES:=4}"
+: "${CLOUD_RUN_CONCURRENCY:=20}"
 : "${CLOUD_RUN_CPU_BOOST:=true}"
 : "${CLOUD_RUN_NO_CPU_THROTTLING:=true}"
 
@@ -95,6 +105,7 @@ gcloud run deploy "$CLOUD_RUN_SERVICE" \
 TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN},\
 DEV_TELEGRAM_BOT_TOKEN=${DEV_TELEGRAM_BOT_TOKEN:-},\
 RAINBOW_API_KEY=${RAINBOW_API_KEY},\
+RADAR_TRIAL_UNTIL=${RADAR_TRIAL_UNTIL:-},\
 TOMORROW_API_KEY=${TOMORROW_API_KEY},\
 XWEATHER_CLIENT_ID=${XWEATHER_CLIENT_ID},\
 XWEATHER_CLIENT_SECRET=${XWEATHER_CLIENT_SECRET},\

@@ -83,8 +83,8 @@ Contextual buttons displayed above the text input bar:
 - **Asset Requirement**: Needs a $2500 \times 1686$ or $2500 \times 843$ PNG image representing the menu design.
 
 ### 4.3. Code Components Affected
-- [line_webhook.py](file:///Users/oatrice/Software%20Project/FonMaYang/backend/app/routers/line_webhook.py): Webhook entry point.
-- [notification.py](file:///Users/oatrice/Software%20Project/FonMaYang/backend/app/services/notification.py): Notification abstraction layer (needs to support Flex Message payloads).
+- [line_webhook.py](file:///Users/yourname/Software%20Project/FonMaYang/backend/app/routers/line_webhook.py): Webhook entry point.
+- [notification.py](file:///Users/yourname/Software%20Project/FonMaYang/backend/app/services/notification.py): Notification abstraction layer (needs to support Flex Message payloads).
 - **[NEW]** `backend/scripts/setup_line_rich_menu.py`: Script to define and upload the Rich Menu design via LINE Messaging SDK.
 
 ---
@@ -97,5 +97,5 @@ Contextual buttons displayed above the text input bar:
 ---
 
 ## 6. Verification Plan
-- **Mock Tests**: Expand [test_line_integration.py](file:///Users/oatrice/Software%20Project/FonMaYang/backend/tests/test_line_integration.py) to simulate postback and quick reply events.
+- **Mock Tests**: Expand [test_line_integration.py](file:///Users/yourname/Software%20Project/FonMaYang/backend/tests/test_line_integration.py) to simulate postback and quick reply events.
 - **Manual Verification**: Run local webhook server (via ngrok/tunneling) to verify button clicks on physical LINE clients.

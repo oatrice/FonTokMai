@@ -74,7 +74,7 @@ def test_production_tracking_image():
         cluster_dist_ambient=8
     )
 
-    out_dir = "/Users/oatrice/.gemini/antigravity/brain/ca2a5939-fffa-4ac8-8124-6eb3a63b8135"
+    out_dir = "/Users/yourname/.gemini/antigravity/brain/ca2a5939-fffa-4ac8-8124-6eb3a63b8135"
     out_path = os.path.join(out_dir, "ryg_radar_grid_overlay.png")
     with open(out_path, "wb") as f:
         f.write(img_bytes)

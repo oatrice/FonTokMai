@@ -44,6 +44,19 @@ SYSTEM_USAGE_EVENTS_SCHEMA_COLUMNS = (
     ("is_mock", "BOOLEAN DEFAULT FALSE NOT NULL"),
 )
 
+# FonMaYang #344: Calibration columns for radar station calibration web tool
+RADAR_STATIONS_SCHEMA_COLUMNS = (
+    ("quad_offset_lat", "FLOAT"),   # Rectangle overlay mode
+    ("quad_offset_lng", "FLOAT"),
+    ("quad_scale_lat",  "FLOAT"),
+    ("quad_scale_lng",  "FLOAT"),
+    ("az_offset_lat",   "FLOAT"),   # Azimuthal reprojection mode (separate from quad_*)
+    ("az_offset_lng",   "FLOAT"),
+    ("az_scale_lat",    "FLOAT"),
+    ("az_scale_lng",    "FLOAT"),
+)
+
+
 
 class SensitiveDataFilter(logging.Filter):
     def __init__(self):
@@ -141,6 +154,7 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from app.routers import weather, webhook, metrics
 from app.routers.admin_radar import router as admin_radar_router
+from app.routers.admin_rain_alerts import router as admin_rain_alerts_router
 
 from contextlib import asynccontextmanager
 from app.database import engine, Base, AsyncSessionLocal
@@ -161,6 +175,7 @@ def ensure_schema_migrations(connection):
         ("user_locations", USER_LOCATION_SCHEMA_COLUMNS),
         ("radar_latest_cache", RADAR_LATEST_CACHE_SCHEMA_COLUMNS),
         ("system_usage_events", SYSTEM_USAGE_EVENTS_SCHEMA_COLUMNS),
+        ("radar_stations", RADAR_STATIONS_SCHEMA_COLUMNS),
     ):
         if not inspector.has_table(table_name):
             continue
@@ -328,6 +343,7 @@ app.include_router(webhook.router)
 app.include_router(scheduler.router)
 app.include_router(metrics.router)
 app.include_router(admin_radar_router, prefix="/api/v1/admin/radar")
+app.include_router(admin_rain_alerts_router, prefix="/api/v1/admin")
 app.include_router(locations.router)
 app.include_router(worker.router)
 app.include_router(budget_webhook.router)

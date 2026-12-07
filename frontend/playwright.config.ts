@@ -26,8 +26,12 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'PORT=3005 npm run dev',
+    command: process.env.CI ? 'PORT=3005 npx next start' : 'PORT=3005 npm run dev',
     url: 'http://localhost:3005',
-    reuseExistingServer: false,
+    reuseExistingServer: !process.env.CI,
+    env: {
+      ADMIN_DASHBOARD_PASSWORD:
+        process.env.ADMIN_DASHBOARD_PASSWORD || 'e2e-admin-password',
+    },
   },
 });

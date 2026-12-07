@@ -15,17 +15,24 @@ def test_hat_yai_station_registered():
     assert st.name == "Hat Yai (240km) / หาดใหญ่"
     assert st.static_image_url == "https://weather.tmd.go.th/hyi/hyi240_latest.jpg"
     assert st.loop_page_url == "https://weather.tmd.go.th/hyiloop.php"
-    assert st.loop_gif_url == "https://weather.tmd.go.th/hyi/hyiloop.gif"
+    assert st.loop_gif_url == "https://weather.tmd.go.th/hyi/hyiHQloop.gif"
+    assert st.projection_type == "azimuthal"
     assert st.center_lat == 6.9248
     assert st.center_lng == 100.4385
     assert st.radius_km == 240.0
+    assert (st.static_crop_x, st.static_crop_y, st.static_crop_width, st.static_crop_height) == (36, 0, 761, 787)
+    assert (st.loop_crop_x, st.loop_crop_y, st.loop_crop_width, st.loop_crop_height) == (200, 0, 1562, 1584)
     assert isinstance(st.bbox, BoundingBox)
 
     hyi_preset = next((p for p in KNOWN_TMD_RADAR_PRESETS if p["code"] == "hyi"), None)
     assert hyi_preset is not None, "Hat Yai ('hyi') preset missing from KNOWN_TMD_RADAR_PRESETS"
+    assert hyi_preset["loop_gif_url"] == "https://weather.tmd.go.th/hyi/hyiHQloop.gif"
+    assert hyi_preset["projection_type"] == "azimuthal"
     assert hyi_preset["center_lat"] == 6.9248
     assert hyi_preset["center_lng"] == 100.4385
     assert hyi_preset["radius_km"] == 240.0
+    assert hyi_preset["loop_crop_x"] == 200
+    assert hyi_preset["loop_crop_width"] == 1562
 
 
 def test_hat_yai_pin_pixel_location():
@@ -33,17 +40,22 @@ def test_hat_yai_pin_pixel_location():
     processor = TMDRadarProcessor(station_code="hyi")
     config = STATIONS["hyi"]
 
-    # In full uncropped canvas (800x800)
+    # In full uncropped 1920x1600 loop canvas
     full_px, full_py = processor.latlng_to_pixel(config.center_lat, config.center_lng, is_loop=True)
     expected_full_x = config.loop_crop_x + (config.loop_crop_width // 2)
     expected_full_y = config.loop_crop_y + (config.loop_crop_height // 2)
     assert abs(full_px - expected_full_x) <= 2, f"Expected full x {expected_full_x}, got {full_px}"
     assert abs(full_py - expected_full_y) <= 2, f"Expected full y {expected_full_y}, got {full_py}"
 
-    # In cropped frame space (720x720)
-    crop_px, crop_py = processor.latlng_to_pixel(config.center_lat, config.center_lng, is_loop=True, frame_shape=(720, 720))
-    assert abs(crop_px - 360) <= 1, f"Expected cropped center_x ~360, got {crop_px}"
-    assert abs(crop_py - 360) <= 1, f"Expected cropped center_y ~360, got {crop_py}"
+    # In cropped loop frame space (1562x1584 -> h=1584, w=1562)
+    crop_px, crop_py = processor.latlng_to_pixel(config.center_lat, config.center_lng, is_loop=True, frame_shape=(1584, 1562))
+    assert abs(crop_px - 781) <= 1, f"Expected cropped center_x ~781, got {crop_px}"
+    assert abs(crop_py - 792) <= 1, f"Expected cropped center_y ~792, got {crop_py}"
+
+    # In cropped static frame space (761x787 -> h=787, w=761)
+    static_px, static_py = processor.latlng_to_pixel(config.center_lat, config.center_lng, is_loop=False, frame_shape=(787, 761))
+    assert abs(static_px - 380) <= 1, f"Expected static cropped center_x ~380, got {static_px}"
+    assert abs(static_py - 393) <= 1, f"Expected static cropped center_y ~393, got {static_py}"
 
 
 def test_hat_yai_maritime_and_terrain_colors_not_detected_as_rain():

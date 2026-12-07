@@ -5,9 +5,9 @@ max_score: 40
 na_heuristics: 
 p0_count: 0
 p1_count: 1
-target_identity: "file:/Users/oatrice/Software Project/FonMaYang/frontend/src/components/FinancialDashboard.tsx"
+target_identity: "file:/Users/yourname/Software Project/FonMaYang/frontend/src/components/FinancialDashboard.tsx"
 target_fingerprint: "sha256:300069c8ec575eeed184fdb9483a74eac6f273af388c5a61b8c0a44c49483159"
-target_path: /Users/oatrice/Software Project/FonMaYang/frontend/src/components/FinancialDashboard.tsx
+target_path: /Users/yourname/Software Project/FonMaYang/frontend/src/components/FinancialDashboard.tsx
 timestamp: 2026-09-18T12-45-28Z
 slug: frontend-src-components-financialdashboard-tsx
 ---

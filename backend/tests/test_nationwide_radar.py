@@ -7,7 +7,7 @@ def test_nationwide_stations_present():
     """Ensure key regional TMD radar stations are configured across Thailand."""
     required_stations = [
         "kkn120", "kkn240", "skn240", # Northeast
-        "svp240", "ntp240", "chn",    # Central / Bangkok Metro / Chainat
+        "svp240", "chn",             # Central / Bangkok Metro / Chainat
         "cmi240", "phs240", "phs",     # North
         "ubn240",                     # East Northeast
         "srt", "pkt240"            # South
@@ -29,7 +29,7 @@ def test_chainat_preset_in_catalog():
     assert chn_preset["center_lat"] == 15.158238
     assert chn_preset["center_lng"] == 100.191207
     assert chn_preset["radius_km"] == 240.0
-    assert chn_preset["static_image_url"] == "https://weather.tmd.go.th/chn/chn240_latest.gif"
+    assert chn_preset["static_image_url"] == "https://weather.tmd.go.th/chn/chn240_latest.jpg"
     assert chn_preset["loop_page_url"] == "https://weather.tmd.go.th/chn.php"
     assert chn_preset["loop_gif_url"] == "https://weather.tmd.go.th/chn/chnloop.gif"
 

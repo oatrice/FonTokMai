@@ -31,6 +31,7 @@ jobs:
           filters: |
             emsc_worker:
               - 'emsc_worker/**'
+              - '.github/workflows/main.yml'
             backend:
               - 'backend/app/**'
               - 'backend/tests/**'
@@ -387,6 +388,9 @@ jobs:
           XWEATHER_ENABLED: ${{ secrets.XWEATHER_ENABLED }}
           DEVELOPER_CHAT_IDS: ${{ secrets.DEVELOPER_CHAT_IDS }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET_DEV: ${{ secrets.CRON_SECRET_DEV }}
+          CRON_SECRET_STAGING: ${{ secrets.CRON_SECRET_STAGING }}
+          CRON_SECRET_PROD: ${{ secrets.CRON_SECRET_PROD }}
           FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
           ALERT_COOLDOWN_MINUTES: ${{ secrets.ALERT_COOLDOWN_MINUTES }}
           RAIN_TRIGGER_THRESHOLD_MM: ${{ secrets.RAIN_TRIGGER_THRESHOLD_MM }}
@@ -432,7 +436,7 @@ jobs:
       - name: Update Cloud Scheduler Jobs (prod only)
         if: github.ref_name == 'main'
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET_PROD }}
         run: |
           cd backend
           chmod +x scripts/setup_schedulers.sh

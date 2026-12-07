@@ -66,3 +66,32 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.3);
 }
+
+/* ── Leaflet radar calibration map labels ── */
+.leaflet-label-bbox {
+  background: rgba(30, 30, 30, 0.75);
+  border: 1px solid #9ca3af;
+  color: #9ca3af;
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: bold;
+  padding: 1px 5px;
+  border-radius: 3px;
+  box-shadow: none;
+  white-space: nowrap;
+}
+.leaflet-label-bbox::before { display: none; }
+
+.leaflet-label-calibrated {
+  background: rgba(0, 20, 30, 0.75);
+  border: 1px solid #00dcff;
+  color: #00dcff;
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: bold;
+  padding: 1px 5px;
+  border-radius: 3px;
+  box-shadow: none;
+  white-space: nowrap;
+}
+.leaflet-label-calibrated::before { display: none; }

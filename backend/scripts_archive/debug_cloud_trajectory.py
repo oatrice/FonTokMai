@@ -4,7 +4,7 @@ import numpy as np
 import sys
 import math
 
-sys.path.append("/Users/oatrice/Software-projects/FonMaYang/backend")
+sys.path.append("/Users/yourname/Software-projects/FonMaYang/backend")
 from app.services.tmd_radar_processor import TMDRadarProcessor
 
 async def main():
@@ -106,7 +106,7 @@ async def main():
     cv2.putText(c_img, "User-Observed Trajectory", (10, 25), 
                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
     
-    out = "/Users/oatrice/Software-projects/FonMaYang/docs/features/21_issue-56-57_feature-display-tmd-radar-images-latest-loop-directly-a54897f0/cloud_trajectory.png"
+    out = "/Users/yourname/Software-projects/FonMaYang/docs/features/21_issue-56-57_feature-display-tmd-radar-images-latest-loop-directly-a54897f0/cloud_trajectory.png"
     cv2.imwrite(out, c_img)
     print(f"\nSaved: {out}")
 

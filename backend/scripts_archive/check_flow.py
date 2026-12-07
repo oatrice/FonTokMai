@@ -1,6 +1,6 @@
 import asyncio
 import sys
-sys.path.append("/Users/oatrice/Software-projects/FonMaYang/backend")
+sys.path.append("/Users/yourname/Software-projects/FonMaYang/backend")
 from app.services.tmd_radar_processor import TMDRadarProcessor
 
 async def main():

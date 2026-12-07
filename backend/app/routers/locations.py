@@ -1,10 +1,9 @@
-import os
-import secrets
 import logging
 from typing import List, Optional
-from fastapi import APIRouter, Header, HTTPException, Depends
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import select
+from app.core.admin_auth import require_admin_secret
 from app.database import AsyncSessionLocal
 from app.models import UserLocation
 
@@ -24,15 +23,12 @@ class LocationResponse(BaseModel):
     is_snoozed: bool
     snooze_until: Optional[str] = None
 
-def verify_admin_secret(x_cron_secret: Optional[str] = Header(None)) -> bool:
-    """Validate admin authorization via CRON_SECRET header to protect location coordinates and chat IDs."""
-    server_secret = os.getenv("CRON_SECRET")
-    if not server_secret or not x_cron_secret or not secrets.compare_digest(x_cron_secret, server_secret):
-        raise HTTPException(status_code=401, detail="Unauthorized")
-    return True
+# Kept as a module alias so existing imports and tests keep working.
+verify_admin_secret = require_admin_secret
+
 
 @router.get("", response_model=List[LocationResponse])
-async def get_locations(_: bool = Depends(verify_admin_secret)):
+async def get_locations(_: None = Depends(verify_admin_secret)):
     """Returns all registered user locations for admin configuration and monitoring."""
     async with AsyncSessionLocal() as session:
         result = await session.execute(

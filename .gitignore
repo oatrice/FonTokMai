@@ -68,6 +68,8 @@ backend/logs/
 # AI Agent Artifacts
 docs/features/
 .aider*
+adlc/
+.agents/verification_report.html
 
 # gitlab-ci-local
 .gitlab-ci-local/
@@ -81,3 +83,9 @@ scratch/
 .neon
 .vercel
 .env*
+
+.freebuff/
+
+# Local Impeccable session data and generated snapshots
+frontend/.impeccable/live/
+frontend/temp.html

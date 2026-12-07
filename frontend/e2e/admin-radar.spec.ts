@@ -21,8 +21,8 @@ const MOCK_STATIONS = {
     {
       code: "kkn240",
       name: "Khon Kaen (240km)",
-      center_lat: 16.4322,
-      center_lng: 102.8236,
+      center_lat: 16.43,
+      center_lng: 102.83,
       radius_km: 240,
       status: "online",
       is_active: true,
@@ -47,8 +47,8 @@ const MOCK_STATIONS = {
     {
       code: "kkn120",
       name: "Khon Kaen (120km)",
-      center_lat: 16.4322,
-      center_lng: 102.8236,
+      center_lat: 16.43,
+      center_lng: 102.83,
       radius_km: 120,
       status: "delayed",  // M3 fix: NOT "offline"
       is_active: true,
@@ -101,6 +101,21 @@ const MOCK_CLUSTERS = {
 
 // ── Setup: intercept all API calls ─────────────────────────────────────────────
 
+const E2E_ADMIN_PASSWORD =
+  process.env.ADMIN_DASHBOARD_PASSWORD || "e2e-admin-password";
+
+async function loginAsAdmin(page: Page) {
+  // Use a relative URL so the request follows Playwright's baseURL instead of
+  // a hardcoded port; a stale port turns a real auth problem into a timeout.
+  const response = await page.request.post("/api/admin/login", {
+    data: { password: E2E_ADMIN_PASSWORD },
+  });
+  expect(
+    response.ok(),
+    `admin login failed with HTTP ${response.status()}`,
+  ).toBeTruthy();
+}
+
 async function setupApiMocks(page: Page) {
   // Catch health status check
   await page.route("**/health", async (route) => {
@@ -114,8 +129,12 @@ async function setupApiMocks(page: Page) {
     });
   });
 
-  // Catch relative Next.js API proxy paths
-  await page.route("**/api/admin/radar*", async (route) => {
+  // Catch-all first; Playwright gives precedence to the last matching route.
+  await page.route("**/api/admin/radar/**", async (route) => {
+    await route.fulfill({ json: { status: "ok" }, status: 200 });
+  });
+
+  await page.route("**/api/admin/radar", async (route) => {
     await route.fulfill({
       json: {
         stations: MOCK_STATIONS.stations,
@@ -125,11 +144,7 @@ async function setupApiMocks(page: Page) {
     });
   });
 
-  await page.route("**/api/v1/admin/radar/*", async (route) => {
-    await route.fulfill({ json: { status: "ok" }, status: 200 });
-  });
-
-  await page.route("**/api/v1/admin/radar/stations", async (route) => {
+  await page.route("**/api/admin/radar/stations", async (route) => {
     await route.fulfill({
       json: MOCK_STATIONS.stations.map(s => ({
         ...s,
@@ -140,8 +155,12 @@ async function setupApiMocks(page: Page) {
     });
   });
 
-  await page.route("**/api/v1/admin/radar/presets", async (route) => {
+  await page.route("**/api/admin/radar/presets", async (route) => {
     await route.fulfill({ json: [], status: 200 });
+  });
+
+  await page.route("**/api/admin/radar/health-timeline", async (route) => {
+    await route.fulfill({ json: { stations: [] }, status: 200 });
   });
 
   // Catch general public radar API calls
@@ -161,10 +180,18 @@ async function setupApiMocks(page: Page) {
 test.describe("Admin Radar Page /admin/radar", () => {
 
   test.beforeEach(async ({ page }) => {
+    // The admin radar page carries a large SVG + GeoJSON payload. On a shared
+    // CI runner its first paint can exceed the default budget, which surfaced
+    // as `page.goto` timeouts on MR pipelines (#345). Give this suite room and
+    // gate on the map itself instead of the load event.
+    test.slow();
     await setupApiMocks(page);
-    await page.goto("/admin/radar");
+    await loginAsAdmin(page);
+    await page.goto("/admin/radar", { waitUntil: "domcontentloaded" });
     // Wait for the SVG map to fully render
-    await page.waitForSelector("svg[role='img']", { timeout: 10000 });
+    await expect(page.locator("svg[role='img']").first()).toBeVisible({
+      timeout: 30_000,
+    });
   });
 
   // ── Page load ───────────────────────────────────────────────────────────────
@@ -223,7 +250,7 @@ test.describe("Admin Radar Page /admin/radar", () => {
     await page.click("text=วิเคราะห์ทิศทางเมฆฝน");
 
     const cluster = page.getByTestId("cloud-cluster-cluster-alpha");
-    
+
     // Trajectory card absent before hover
     await expect(page.getByTestId("trajectory-preview-card")).not.toBeVisible();
 
@@ -252,28 +279,28 @@ test.describe("Admin Radar Page /admin/radar", () => {
   });
 
   // ── Zoom controls ───────────────────────────────────────────────────────────
- 
+
   test("H4: Zoom In button increases zoom to approximately 1.35x", async ({ page }) => {
     const zoomInBtn = page.getByLabel("Zoom In");
     await zoomInBtn.click();
- 
+
     // Zoom indicator badge should appear with ~1.35x value
     const badge = page.locator("button:has-text('x')").first();
     await expect(badge).toBeVisible({ timeout: 2000 });
- 
+
     const badgeText = await badge.textContent();
     const value = parseFloat(badgeText?.replace("x", "") ?? "0");
     expect(value).toBeGreaterThan(1.3);
     expect(value).toBeLessThanOrEqual(1.4);
   });
- 
+
   test("H4: double-click on map zooms in multiplicatively (~1.35x)", async ({ page }) => {
     const svgMap = page.locator("svg[role='img']").first();
     await svgMap.dblclick({ force: true });
- 
+
     const badge = page.locator("button:has-text('x')").first();
     await expect(badge).toBeVisible({ timeout: 2000 });
- 
+
     const badgeText = await badge.textContent();
     const value = parseFloat(badgeText?.replace("x", "") ?? "0");
     expect(value).toBeGreaterThan(1.3);

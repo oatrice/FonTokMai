@@ -1,35 +1,31 @@
-# Walkthrough: TMD Radar Dynamic Station Management & Nationwide Auto-Calibration
+# Walkthrough — Radar Station Health Check & 24-Hour Uptime Timeline
 
-This Merge Request integrates nationwide dynamic TMD radar stations into FonMaYang, replacing hardcoded setups with a flexible database repository, automated circle calibration, and an interactive admin portal.
+- **Issue**: [#347](https://gitlab.com/oatricedev/FonMaYang/-/work_items/347)
+- **Branch**: `feat/347-radar-health-timeline`
+- **Target Branch**: `dev`
 
----
+## 🔍 Context & Problem
+Currently, the `/admin/radar` dashboard only displays the instantaneous operational status (Online / Delayed / Offline) and latest frame latency for each radar station. When a station experiences intermittent outages, latency spikes, or temporary TMD feed drops, administrators cannot determine when the issue began, how long the station was degraded, or its overall 24-hour reliability percentage.
 
-## 1. Automated Calibration & Registry Architecture (Issue #99, #52)
-- **Dynamic Radar Station Registry (`DynamicRadarRegistry`)**: Implemented database-driven radar configuration with Neon PostgreSQL persistence and a 60-second in-memory TTL cache to eliminate redundant DB round-trips.
-- **Nationwide Coverage (99% Coverage Across 13 Stations)**:
-  - **Bangkok / Central:** Suvarnabhumi (`svp240`), Chainat (`chn`).
-  - **Northeast:** Khon Kaen (`kkn120`, `kkn240`), Sakon Nakhon (`skn240`), Ubon Ratchathani (`ubn240`).
-  - **North:** Chiang Rai (`cri`), Phitsanulok (`phs`), Tak / Doi Muser (`tak`).
-  - **East:** Rayong (`ryg`).
-  - **South:** Chumphon (`cmp`), Surat Thani (`srt`), Hat Yai (`hyi`).
-- **Auto-Calibration Pipeline**: OpenCV Hough Circle detection automatically discovers radar canvas center boundaries and derives crop bounds.
+## 🛠️ Changes Implemented
+1. **Database Schema & Models (`backend/app/models.py`)**:
+   - Added `RadarStationHealth` model mapping to `radar_station_health` table with composite index `ix_health_station_time` on `(station_code, polled_at)` storing polling time, latency in minutes, and operational status.
+2. **Repository Layer (`base.py`, `sqlite.py`, `firestore.py`)**:
+   - Implemented `persist_health_record(station_code, polled_at, latency_minutes, status)`
+   - Implemented `get_health_timeline(station_code=None, hours=24)`
+3. **Background Radar Fetch Hook (`backend/app/services/tmd_radar/cache.py`)**:
+   - Automatically records a `RadarStationHealth` record each time a station's radar feed is polled.
+4. **Health Timeline REST Endpoint (`backend/app/routers/admin_radar_health.py`)**:
+   - Implemented `GET /api/v1/admin/radar/health-timeline` dividing the rolling 24-hour window into 96 15-minute bucket slots per station and calculating uptime percentages.
+   - Connected router to `admin_radar.py`.
+5. **Admin Dashboard UI (`frontend/src/app/admin/radar/page.tsx` & Next.js API route)**:
+   - Added `/api/admin/radar/health-timeline` route handler.
+   - Added Section 1.5 Uptime Timeline card displaying color-coded 96-segment horizontal status bars (similar to GitHub / Datadog status monitors).
+6. **Unit Tests & Version Sync**:
+   - Added 5 unit tests in `backend/tests/test_radar_health_timeline.py` (100% pass).
+   - Bumped version to `0.77.5` across `VERSION`, `backend/VERSION`, `frontend/package.json`, and `README.md`.
+   - Updated `CHANGELOG.md`.
 
----
-
-## 2. Web Admin UI & Radar Coverage Map
-- **Interactive Fine-Tuning Dashboard (`/admin/radar`)**: Interactive Next.js dashboard featuring draggable/resizable crop handles, simulated Telegram radar preview, and direct station seeding/saving.
-- **Province Coverage Highlighting (`RadarCoverageMap.tsx`)**: SVG map rendering with GeoJSON boundaries and dynamic `clipPath` highlighting.
-
----
-
-## 3. Bot UX & Resilient Geometry Projection
-- **Projection Accuracy**: Per-station support for `linear` (equirectangular) and `azimuthal` (equidistant) coordinate projections ensuring GPS user pins land with sub-pixel precision.
-- **False-Positive Noise Filtering**: Exclusion of background terrain greens and maritime blue colors in `IGNORED_COLORS` to prevent false rain alarms in coastal/mountainous regions.
-- **Fast Developer Aliases**: Supported `/rain_pro_d` and `/rain d` fast location aliases for rapid Telegram and LINE weather queries.
-
----
-
-## 4. Verification & Testing Summary
-- **Backend Unit Tests**: Over 460 unit and integration tests passing (`pytest`), including dedicated suites for each regional station.
-- **Frontend Production Build**: `next build` compiled cleanly with zero TypeScript errors.
-- **Deployment Sync**: Verified Cloud Run environment variable synchronization.
+## 🧪 Verification
+- `pytest backend/tests/test_radar_health_timeline.py backend/tests/test_deploy_env_sync.py`: 6/6 passed.
+- All 47 radar tests in `backend/tests/test_radar_*.py`: 47/47 passed.

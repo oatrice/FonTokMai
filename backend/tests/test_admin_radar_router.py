@@ -33,8 +33,10 @@ async def client():
         async with session_factory() as session:
             yield session
 
+    from app.core.admin_auth import require_admin_secret
     from app.routers.admin_radar import get_async_db
     app.dependency_overrides[get_async_db] = override_get_db
+    app.dependency_overrides[require_admin_secret] = lambda: None
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
@@ -109,3 +111,46 @@ async def test_save_and_list_stations_endpoints(client):
     stations = res_list.json()
     assert len(stations) >= 1
     assert stations[0]["code"] == "cmi240"
+
+
+@pytest.mark.asyncio
+async def test_admin_radar_sync_endpoint(client, monkeypatch):
+    called = []
+
+    async def mock_fetch_routine():
+        called.append(True)
+
+    monkeypatch.setattr("app.scheduler_tasks.fetch_tmd_radar_routine", mock_fetch_routine)
+
+    res = await client.post("/api/v1/admin/radar/sync")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "ok"
+    assert "ซิงค์" in data["message"]
+    assert len(called) == 1
+
+
+@pytest.mark.asyncio
+async def test_admin_radar_sync_endpoint_returns_summary(client, monkeypatch):
+    async def mock_fetch_routine():
+        return {
+            "total": 14,
+            "succeeded": 13,
+            "failed": 1,
+            "duration_s": 4.5,
+            "stations": {"kkn240": "ok", "tak": "error: timeout"}
+        }
+
+    monkeypatch.setattr("app.scheduler_tasks.fetch_tmd_radar_routine", mock_fetch_routine)
+
+    res = await client.post("/api/v1/admin/radar/sync")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "ok"
+    assert "summary" in data
+    assert data["summary"]["total"] == 14
+    assert data["summary"]["succeeded"] == 13
+    assert data["summary"]["failed"] == 1
+    assert data["summary"]["stations"]["tak"] == "error: timeout"
+
+

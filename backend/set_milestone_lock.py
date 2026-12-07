@@ -5,9 +5,9 @@ import sqlite3
 
 def set_milestone_lock(is_locked: bool):
     db_paths = [
-        "/Users/oatrice/Software Project/FonMaYang/fonmayang.db",
-        "/Users/oatrice/Software Project/FonMaYang/backend/fonmayang.db",
-        "/Users/oatrice/Software Project/FonMaYang/.worktrees/frontend-squad/backend/fonmayang.db",
+        "/Users/yourname/Software Project/FonMaYang/fonmayang.db",
+        "/Users/yourname/Software Project/FonMaYang/backend/fonmayang.db",
+        "/Users/yourname/Software Project/FonMaYang/.worktrees/frontend-squad/backend/fonmayang.db",
     ]
     
     val_json = json.dumps("true" if is_locked else "false")

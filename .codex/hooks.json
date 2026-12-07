@@ -6,8 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f '/Users/oatrice/.agents/skills/impeccable/scripts/impeccable' ] || '/Users/oatrice/.agents/skills/impeccable/scripts/impeccable' hook",
-            "commandWindows": "if exist \"/Users/oatrice/.agents/skills/impeccable/scripts/impeccable.cmd\" (\"/Users/oatrice/.agents/skills/impeccable/scripts/impeccable.cmd\" hook & exit /b)",
+            "command": "[ ! -f '/Users/yourname/.agents/skills/impeccable/scripts/impeccable' ] || '/Users/yourname/.agents/skills/impeccable/scripts/impeccable' hook",
+            "commandWindows": "if exist \"/Users/yourname/.agents/skills/impeccable/scripts/impeccable.cmd\" (\"/Users/yourname/.agents/skills/impeccable/scripts/impeccable.cmd\" hook & exit /b)",
             "timeout": 5,
             "statusMessage": "Checking UI changes"
           }
@@ -19,8 +19,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f '/Users/oatrice/.agents/skills/impeccable/scripts/impeccable' ] || '/Users/oatrice/.agents/skills/impeccable/scripts/impeccable' hook",
-            "commandWindows": "if exist \"/Users/oatrice/.agents/skills/impeccable/scripts/impeccable.cmd\" (\"/Users/oatrice/.agents/skills/impeccable/scripts/impeccable.cmd\" hook & exit /b)",
+            "command": "[ ! -f '/Users/yourname/.agents/skills/impeccable/scripts/impeccable' ] || '/Users/yourname/.agents/skills/impeccable/scripts/impeccable' hook",
+            "commandWindows": "if exist \"/Users/yourname/.agents/skills/impeccable/scripts/impeccable.cmd\" (\"/Users/yourname/.agents/skills/impeccable/scripts/impeccable.cmd\" hook & exit /b)",
             "timeout": 30,
             "statusMessage": "Design deep pass"
           }
