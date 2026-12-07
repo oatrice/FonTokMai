@@ -2,7 +2,7 @@ import os
 import logging
 import httpx
 from typing import Optional
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from .weather_base import BaseWeatherService
 
 logger = logging.getLogger(__name__)
@@ -32,17 +32,39 @@ class RainbowService(BaseWeatherService):
         }
 
     async def predict_rain_by_location(self, lat: float, lng: float, endpoint_type: str = "global", mock_state: Optional[str] = None) -> dict:
-        if mock_state == "rain":
+        if mock_state in ("rain", "heavy"):
+            now = datetime.now(timezone.utc)
             return {
-                "predictions": [{"time": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"), "rain": 15.0}],
+                "predictions": [
+                    {"time": now.isoformat().replace("+00:00", "Z"), "rain": 0.0},
+                    {"time": (now + timedelta(minutes=15)).isoformat().replace("+00:00", "Z"), "rain": 15.0},
+                    {"time": (now + timedelta(minutes=30)).isoformat().replace("+00:00", "Z"), "rain": 25.0},
+                ],
                 "intensity": "หนัก (Heavy)",
-                "max_rain": 15.0,
+                "max_rain": 25.0,
                 "duration_minutes": 60,
                 "endpoint": endpoint_type
             }
-        elif mock_state == "clear":
+        elif mock_state == "moderate":
+            now = datetime.now(timezone.utc)
             return {
-                "predictions": [{"time": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"), "rain": 0.0}],
+                "predictions": [
+                    {"time": now.isoformat().replace("+00:00", "Z"), "rain": 0.0},
+                    {"time": (now + timedelta(minutes=15)).isoformat().replace("+00:00", "Z"), "rain": 4.5},
+                    {"time": (now + timedelta(minutes=30)).isoformat().replace("+00:00", "Z"), "rain": 3.0},
+                ],
+                "intensity": "ปานกลาง (Moderate)",
+                "max_rain": 4.5,
+                "duration_minutes": 30,
+                "endpoint": endpoint_type
+            }
+        elif mock_state == "clear":
+            now = datetime.now(timezone.utc)
+            return {
+                "predictions": [
+                    {"time": now.isoformat().replace("+00:00", "Z"), "rain": 0.0},
+                    {"time": (now + timedelta(minutes=15)).isoformat().replace("+00:00", "Z"), "rain": 0.0},
+                ],
                 "intensity": "ไม่มีฝน (No Rain)",
                 "max_rain": 0.0,
                 "duration_minutes": 0,

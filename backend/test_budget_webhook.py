@@ -25,39 +25,45 @@ def create_payload(budget_amount=10.0, cost_amount=10.5, alert_threshold=1.0):
         "subscription": "projects/fonmayang/subscriptions/billing-alerts-sub"
     }
 
+@patch("app.routers.budget_webhook._pause_cloud_scheduler_jobs", return_value={})
 @patch("app.routers.budget_webhook._revoke_public_access")
 @patch("app.routers.budget_webhook._send_telegram_alert")
-def test_budget_exceeded_first_time(mock_send, mock_revoke):
+def test_budget_exceeded_first_time(mock_send, mock_revoke, mock_pause_sched):
     mock_revoke.return_value = "REVOKED"
     payload = create_payload(10.0, 10.5, 1.0)
     response = client.post("/api/v1/internal/budget-alert", json=payload)
     assert response.status_code == 200
     assert response.json()["status"] == "shutdown_success"
     mock_revoke.assert_called_once()
+    mock_pause_sched.assert_called_once()
     mock_send.assert_called_once()
     msg = mock_send.call_args[0][0]
     assert "Emergency Shutdown" in msg
 
+@patch("app.routers.budget_webhook._pause_cloud_scheduler_jobs", return_value={})
 @patch("app.routers.budget_webhook._revoke_public_access")
 @patch("app.routers.budget_webhook._send_telegram_alert")
-def test_budget_exceeded_already_private(mock_send, mock_revoke):
+def test_budget_exceeded_already_private(mock_send, mock_revoke, mock_pause_sched):
     mock_revoke.return_value = "ALREADY_PRIVATE"
     payload = create_payload(10.0, 10.5, 1.0)
     response = client.post("/api/v1/internal/budget-alert", json=payload)
     assert response.status_code == 200
     assert response.json()["status"] == "already_private"
     mock_revoke.assert_called_once()
+    mock_pause_sched.assert_called_once()
     mock_send.assert_not_called()  # Deduplicated!
 
+@patch("app.routers.budget_webhook._pause_cloud_scheduler_jobs", return_value={})
 @patch("app.routers.budget_webhook._revoke_public_access")
 @patch("app.routers.budget_webhook._send_telegram_alert")
-def test_budget_exceeded_error(mock_send, mock_revoke):
+def test_budget_exceeded_error(mock_send, mock_revoke, mock_pause_sched):
     mock_revoke.return_value = "ERROR"
     payload = create_payload(10.0, 10.5, 1.0)
     response = client.post("/api/v1/internal/budget-alert", json=payload)
     assert response.status_code == 200
     assert response.json()["status"] == "shutdown_failed"
     mock_revoke.assert_called_once()
+    mock_pause_sched.assert_called_once()
     mock_send.assert_called_once()
     msg = mock_send.call_args[0][0]
     assert "Shutdown FAILED" in msg

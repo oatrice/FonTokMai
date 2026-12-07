@@ -18,8 +18,8 @@ const mockDbStations = [
     code: "kkn120",
     name: "Khon Kaen (120km) / ขอนแก่น",
     static_image_url: "https://weather.tmd.go.th/kkn/kkn120_latest.gif",
-    center_lat: 16.4322,
-    center_lng: 102.8236,
+    center_lat: 16.43,
+    center_lng: 102.83,
     radius_km: 120,
     static_crop: { x: 80, y: 40, width: 720, height: 720 },
     is_active: true,
@@ -41,8 +41,8 @@ const mockStatusResponse = {
     {
       code: "kkn120",
       name: "Khon Kaen (120km)",
-      center_lat: 16.4322,
-      center_lng: 102.8236,
+      center_lat: 16.43,
+      center_lng: 102.83,
       radius_km: 120,
       status: "online",
       latency_minutes: 5.2,
@@ -66,23 +66,24 @@ const mockStatusResponse = {
 };
 
 beforeEach(() => {
-  global.fetch = jest.fn((url: string) => {
-    if (url.includes("/api/v1/admin/radar/stations")) {
+  global.fetch = jest.fn((input: any) => {
+    const url = String(input);
+    if (url.includes("/api/admin/radar/stations")) {
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve(mockDbStations),
       } as any);
     }
-    if (url.includes("/api/admin/radar")) {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockStatusResponse),
-      } as any);
-    }
-    if (url.includes("/api/v1/admin/radar/presets")) {
+    if (url.includes("/api/admin/radar/presets")) {
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve([]),
+      } as any);
+    }
+    if (url.endsWith("/api/admin/radar")) {
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(mockStatusResponse),
       } as any);
     }
     return Promise.resolve({
@@ -113,7 +114,7 @@ describe("Admin Radar Page (/admin/radar) Unified Interactive Experience", () =>
 
     expect(screen.getAllByText(/Sakon Nakhon \(240km\) \/ สกลนคร/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Total Stations/i)).toBeInTheDocument();
-  });
+  }, 30000);
 
   it("WCAG & Screen Reader: provides accessible headings, semantic regions, and interactive labels", async () => {
     render(<AdminRadarPage />);
@@ -128,6 +129,23 @@ describe("Admin Radar Page (/admin/radar) Unified Interactive Experience", () =>
     buttons.forEach((btn) => {
       const label = btn.getAttribute("aria-label") || btn.textContent;
       expect(label?.trim().length).toBeGreaterThan(0);
+    });
+  });
+
+  it("renders live TMD sync button and triggers sync when clicked", async () => {
+    const { fireEvent } = await import("@testing-library/react");
+    render(<AdminRadarPage />);
+
+    const syncButton = await screen.findByRole("button", { name: /ดึงภาพสดจาก TMD/i });
+    expect(syncButton).toBeInTheDocument();
+
+    fireEvent.click(syncButton);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        "/api/admin/radar/sync",
+        expect.objectContaining({ method: "POST" })
+      );
     });
   });
 });

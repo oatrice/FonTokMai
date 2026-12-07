@@ -29,7 +29,7 @@ class RadarStationRepository:
         code = data["code"]
         existing = await self.get_station(code)
 
-        now = datetime.now(timezone.utc)  # timezone-aware UTC (replaces deprecated utcnow())
+        now = datetime.now(timezone.utc).replace(tzinfo=None)  # naive UTC for PostgreSQL TIMESTAMP WITHOUT TIME ZONE
         if not existing:
             station = RadarStationModel(
                 code=code,
@@ -54,6 +54,16 @@ class RadarStationRepository:
                 loop_crop_height=data.get("loop_crop_height", 680),
                 projection_type=data.get("projection_type", "azimuthal"),
                 is_active=1 if data.get("is_active", True) else 0,
+                # Rectangle overlay calibration
+                quad_offset_lat=data.get("quad_offset_lat"),
+                quad_offset_lng=data.get("quad_offset_lng"),
+                quad_scale_lat=data.get("quad_scale_lat"),
+                quad_scale_lng=data.get("quad_scale_lng"),
+                # Azimuthal reprojection calibration
+                az_offset_lat=data.get("az_offset_lat"),
+                az_offset_lng=data.get("az_offset_lng"),
+                az_scale_lat=data.get("az_scale_lat"),
+                az_scale_lng=data.get("az_scale_lng"),
                 created_at=now,
                 updated_at=now
             )
@@ -64,24 +74,30 @@ class RadarStationRepository:
                 "name", "static_image_url", "loop_page_url", "loop_gif_url",
                 "center_lat", "center_lng", "radius_km", "lat_max", "lng_min", "lat_min", "lng_max",
                 "static_crop_x", "static_crop_y", "static_crop_width", "static_crop_height",
-                "loop_crop_x", "loop_crop_y", "loop_crop_width", "loop_crop_height", "projection_type"
+                "loop_crop_x", "loop_crop_y", "loop_crop_width", "loop_crop_height", "projection_type",
+                # Rectangle overlay calibration
+                "quad_offset_lat", "quad_offset_lng", "quad_scale_lat", "quad_scale_lng",
+                # Azimuthal reprojection calibration
+                "az_offset_lat", "az_offset_lng", "az_scale_lat", "az_scale_lng",
             ]:
                 if field in data:
                     setattr(station, field, data[field])
-            
+
             if "is_active" in data:
                 station.is_active = 1 if data["is_active"] else 0
             station.updated_at = now
+
 
         await self.session.commit()
         await self.session.refresh(station)
         return station
 
+
     async def toggle_active(self, code: str, is_active: bool) -> Optional[RadarStationModel]:
         station = await self.get_station(code)
         if station:
             station.is_active = 1 if is_active else 0
-            station.updated_at = datetime.utcnow()
+            station.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
             await self.session.commit()
             await self.session.refresh(station)
         return station

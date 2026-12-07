@@ -100,7 +100,8 @@ async def test_rainbow_service_mock_state():
     rain_res = await svc.predict_rain_by_location(13.0, 100.0, mock_state="rain")
     assert rain_res["intensity"] == "หนัก (Heavy)"
     assert rain_res["duration_minutes"] == 60
-    assert rain_res["predictions"][0]["rain"] > 0
+    assert rain_res["max_rain"] > 0
+    assert any(p["rain"] > 0 for p in rain_res["predictions"])
     
     # Clear mock
     clear_res = await svc.predict_rain_by_location(13.0, 100.0, mock_state="clear")
@@ -192,5 +193,10 @@ async def test_scheduler_mock_state_injection():
                         mock_metrics_cls.return_value = AsyncMock()
                         await check_rain_and_alert()
                         # Should pass mock_state="rain" to predict_rain
-                        mock_svc.predict_rain.assert_called_with(10.0, 20.0, mock_state="rain", location_name=None)
+                        mock_svc.predict_rain.assert_called_with(
+                            10.0, 20.0,
+                            mock_state="rain",
+                            location_name=None,
+                            excluded_endpoints={"rainbow-global"},
+                        )
                         mock_send.assert_called()

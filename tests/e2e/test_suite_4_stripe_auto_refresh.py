@@ -10,9 +10,9 @@ from playwright.async_api import async_playwright
 
 def reset_balance(balance_thb: float = 5140.0):
     db_paths = [
-        "/Users/oatrice/Software Project/FonMaYang/fonmayang.db",
-        "/Users/oatrice/Software Project/FonMaYang/backend/fonmayang.db",
-        "/Users/oatrice/Software Project/FonMaYang/.worktrees/frontend-squad/backend/fonmayang.db",
+        "/Users/yourname/Software Project/FonMaYang/fonmayang.db",
+        "/Users/yourname/Software Project/FonMaYang/backend/fonmayang.db",
+        "/Users/yourname/Software Project/FonMaYang/.worktrees/frontend-squad/backend/fonmayang.db",
     ]
     for db_path in db_paths:
         if os.path.exists(os.path.dirname(db_path)):
@@ -23,7 +23,8 @@ def reset_balance(balance_thb: float = 5140.0):
             conn.commit()
             conn.close()
 
-def send_stripe_webhook(secret="whsec_650bb99cccd0e13b302dd78e415ff759cda70f28a840607ca72351aeb8b76647", amount=2500):
+def send_stripe_webhook(secret=None, amount=2500):
+    secret = secret or os.environ.get("STRIPE_WEBHOOK_SECRET", "whsec_test_placeholder")
     payload = json.dumps({
         "id": "evt_test_suite4_auto_refresh",
         "object": "event",

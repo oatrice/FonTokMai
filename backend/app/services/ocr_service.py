@@ -34,6 +34,41 @@ from contextlib import asynccontextmanager
 from app.dependencies import get_repo_context
 
 class OCRService:
+    # In-memory circuit breaker cooldown state
+    _cooldown_until: Optional[float] = None
+    _cooldown_lock = None
+
+    @classmethod
+    def _get_cooldown_lock(cls):
+        if cls._cooldown_lock is None:
+            import asyncio
+            cls._cooldown_lock = asyncio.Lock()
+        return cls._cooldown_lock
+
+    @classmethod
+    def is_ocr_space_in_cooldown(cls) -> bool:
+        if cls._cooldown_until is None:
+            return False
+        import time
+        return time.time() < cls._cooldown_until
+
+    @classmethod
+    def set_ocr_space_cooldown(cls, duration_seconds: float):
+        import time
+        cls._cooldown_until = time.time() + duration_seconds
+
+    @classmethod
+    def reset_ocr_space_cooldown(cls):
+        cls._cooldown_until = None
+
+    @classmethod
+    def get_ocr_space_cooldown_remaining(cls) -> float:
+        if cls._cooldown_until is None:
+            return 0.0
+        import time
+        rem = cls._cooldown_until - time.time()
+        return max(0.0, rem)
+
     def __init__(self, repo=None):
         self.repo = repo
         
@@ -148,9 +183,15 @@ class OCRService:
         return content
 
     async def _call_ocr_space(self, content: bytes) -> Optional[str]:
-        """Call OCR.space API."""
+        """Call OCR.space API with circuit breaker and cooldown handling."""
         if not self.ocr_space_key:
             logger.warning("OCR.space API key not found.")
+            return None
+
+        if self.is_ocr_space_in_cooldown():
+            logger.debug(
+                f"[OCR] OCR.space call bypassed: cooldown active for {self.get_ocr_space_cooldown_remaining():.1f}s."
+            )
             return None
             
         try:
@@ -166,11 +207,37 @@ class OCRService:
             }
             from app.dependencies import get_http_client
             client = get_http_client()
-            response = await client.post(url, data=payload, files=files, timeout=10.0)
+            response = await client.post(url, data=payload, files=files, timeout=6.0)
+
+            # Check for HTTP 429 Too Many Requests (Rate limit / Quota exhausted)
+            if response.status_code == 429:
+                retry_after_header = response.headers.get("Retry-After")
+                default_cooldown = float(os.environ.get("OCR_SPACE_COOLDOWN_SECONDS", 900.0))
+                try:
+                    cooldown_sec = float(retry_after_header) if retry_after_header else default_cooldown
+                except ValueError:
+                    cooldown_sec = default_cooldown
+
+                self.set_ocr_space_cooldown(cooldown_sec)
+                logger.warning(
+                    f"[OCR] OCR.space returned HTTP 429 (Too Many Requests). "
+                    f"Circuit breaker activated: cooldown set for {cooldown_sec:.0f}s."
+                )
+                return None
+
             result = response.json()
                 
             if result.get("IsErroredOnProcessing"):
-                logger.warning(f"OCR.space Error: {result.get('ErrorMessage')}")
+                err_msg = str(result.get('ErrorMessage'))
+                if "429" in err_msg or "rate limit" in err_msg.lower():
+                    default_cooldown = float(os.environ.get("OCR_SPACE_COOLDOWN_SECONDS", 900.0))
+                    self.set_ocr_space_cooldown(default_cooldown)
+                    logger.warning(
+                        f"[OCR] OCR.space reported rate limit error in body: {err_msg}. "
+                        f"Cooldown set for {default_cooldown:.0f}s."
+                    )
+                else:
+                    logger.warning(f"OCR.space Error: {err_msg}")
                 return None
                 
             parsed_results = result.get("ParsedResults", [])
@@ -222,12 +289,18 @@ class OCRService:
         # Clean text first: sometimes OCR mis-detects colons as spaces or other symbols,
         # e.g., "13 0004" instead of "13:00:04" or similar.
         # Let's try standard regex search first
-        match = re.search(r'(\d{2}/\d{2}/\d{4}|\d{4}-\d{2}-\d{2})\s*(\d{2}:\d{2}(?::\d{2})?)', text)
-        
+        # TMD prints DD.MM.YYYY on the radar frames ("02.12.2026 15:15:00");
+        # older frames/other sources use DD/MM/YYYY or ISO YYYY-MM-DD.
+        date_pattern = r'(\d{2}/\d{2}/\d{4}|\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2})'
+        # OCR occasionally reads the last colon as a dot ("14:30.00").
+        time_pattern = r'(\d{2}:\d{2}(?:[:.]\d{2})?)'
+
+        match = re.search(date_pattern + r'\s*' + time_pattern, text)
+
         # If not found, look for space-separated time blocks after a date string: "YYYY-MM-DD HH MM SS"
         if not match:
             # Match date followed by 2 or 3 groups of digits (e.g. HH MM or HH MM SS)
-            match_loose = re.search(r'(\d{2}/\d{2}/\d{4}|\d{4}-\d{2}-\d{2})\s*(\d{2})\s+(\d{2})(?:\s+(\d{2}))?', text)
+            match_loose = re.search(date_pattern + r'\s*(\d{2})\s+(\d{2})(?:\s+(\d{2}))?', text)
             if match_loose:
                 date_str = match_loose.group(1)
                 h = match_loose.group(2)
@@ -256,6 +329,8 @@ class OCRService:
             try:
                 if '/' in date_str:
                     day, month, year = map(int, date_str.split('/'))
+                elif '.' in date_str:
+                    day, month, year = map(int, date_str.split('.'))
                 else:
                     year, month, day = map(int, date_str.split('-'))
 
@@ -264,7 +339,7 @@ class OCRService:
                     # If the year is way in the future (like 2086), it's likely an OCR error for 2026
                     year = 2026
 
-                time_parts = list(map(int, time_str.split(':')))
+                time_parts = list(map(int, time_str.replace('.', ':').split(':')))
                 hour   = time_parts[0]
                 minute = time_parts[1]
                 second = time_parts[2] if len(time_parts) > 2 else 0
@@ -275,6 +350,19 @@ class OCRService:
                 # both representations so a mis-assumption is immediately visible.
                 dt_utc = datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
                 ts     = int(dt_utc.timestamp())
+
+                # Reject readings in the future: a misread year (e.g. 2036 for 2026,
+                # issue #370) poisons the station cache and reports the station as
+                # online forever. Returning None lets the caller fall back to the
+                # page timestamp instead of storing a bogus date.
+                now_ts = int(datetime.now(timezone.utc).timestamp())
+                if ts > now_ts + 86400:
+                    logger.warning(
+                        f"[OCR] Ignoring future timestamp {dt_utc.isoformat()} "
+                        f"(read from {text[:60]!r})"
+                    )
+                    return None
+
                 if _debug_hash:
                     BKK = ZoneInfo("Asia/Bangkok")
                     bkk_str = datetime.fromtimestamp(ts, BKK).strftime("%Y-%m-%d %H:%M:%S")
@@ -373,19 +461,43 @@ class OCRService:
 
         logger.info(f"[OCR] hash={short_hash}  CACHE MISS  — running live OCR")
 
-        # Try full frame first
+        # TMD prints the date/time in the bottom strip, so try the crop first:
+        # full-frame OCR on a 1920x1600 radar image almost always fails and was
+        # burning 1-2 s (tesseract) plus an ocr.space round-trip per frame.
         ts = None
-        raw_text = None
+        crop = self.timestamp_crop(frame)
 
-        text_full = await self._call_pytesseract(frame)
-        if text_full:
-            ts = self._extract_timestamp_from_text(text_full, _debug_hash=short_hash)
+        text_crop = await self._call_pytesseract(crop)
+        if text_crop:
+            ts = self._extract_timestamp_from_text(text_crop, _debug_hash=short_hash)
             if ts:
                 logger.info(
-                    f"[OCR] hash={short_hash}  engine=tesseract(full)  "
+                    f"[OCR] hash={short_hash}  engine=tesseract(crop)  "
                     f"parsed_utc={datetime.fromtimestamp(ts, timezone.utc).strftime('%H:%M:%S')} UTC  "
                     f"({datetime.fromtimestamp(ts, BKK).strftime('%H:%M:%S')} BKK)"
                 )
+
+        if ts is None:
+            text_full = await self._call_pytesseract(frame)
+            if text_full:
+                ts = self._extract_timestamp_from_text(text_full, _debug_hash=short_hash)
+                if ts:
+                    logger.info(
+                        f"[OCR] hash={short_hash}  engine=tesseract(full)  "
+                        f"parsed_utc={datetime.fromtimestamp(ts, timezone.utc).strftime('%H:%M:%S')} UTC  "
+                        f"({datetime.fromtimestamp(ts, BKK).strftime('%H:%M:%S')} BKK)"
+                    )
+
+        if ts is None:
+            text_crop_ocr = await self._call_ocr_space(self._frame_to_png_bytes(crop))
+            if text_crop_ocr:
+                ts = self._extract_timestamp_from_text(text_crop_ocr, _debug_hash=short_hash)
+                if ts:
+                    logger.info(
+                        f"[OCR] hash={short_hash}  engine=ocr.space(crop)  "
+                        f"parsed_utc={datetime.fromtimestamp(ts, timezone.utc).strftime('%H:%M:%S')} UTC  "
+                        f"({datetime.fromtimestamp(ts, BKK).strftime('%H:%M:%S')} BKK)"
+                    )
 
         if ts is None:
             text_ocr = await self._call_ocr_space(self._frame_to_png_bytes(frame))
@@ -394,30 +506,6 @@ class OCRService:
                 if ts:
                     logger.info(
                         f"[OCR] hash={short_hash}  engine=ocr.space(full)  "
-                        f"parsed_utc={datetime.fromtimestamp(ts, timezone.utc).strftime('%H:%M:%S')} UTC  "
-                        f"({datetime.fromtimestamp(ts, BKK).strftime('%H:%M:%S')} BKK)"
-                    )
-
-        # Try crop if still None
-        if ts is None:
-            crop = self.timestamp_crop(frame)
-            text_crop = await self._call_pytesseract(crop)
-            if text_crop:
-                ts = self._extract_timestamp_from_text(text_crop, _debug_hash=short_hash)
-                if ts:
-                    logger.info(
-                        f"[OCR] hash={short_hash}  engine=tesseract(crop)  "
-                        f"parsed_utc={datetime.fromtimestamp(ts, timezone.utc).strftime('%H:%M:%S')} UTC  "
-                        f"({datetime.fromtimestamp(ts, BKK).strftime('%H:%M:%S')} BKK)"
-                    )
-
-        if ts is None:
-            text_crop_ocr = await self._call_ocr_space(self._frame_to_png_bytes(self.timestamp_crop(frame)))
-            if text_crop_ocr:
-                ts = self._extract_timestamp_from_text(text_crop_ocr, _debug_hash=short_hash)
-                if ts:
-                    logger.info(
-                        f"[OCR] hash={short_hash}  engine=ocr.space(crop)  "
                         f"parsed_utc={datetime.fromtimestamp(ts, timezone.utc).strftime('%H:%M:%S')} UTC  "
                         f"({datetime.fromtimestamp(ts, BKK).strftime('%H:%M:%S')} BKK)"
                     )

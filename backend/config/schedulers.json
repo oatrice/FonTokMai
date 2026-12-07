@@ -9,14 +9,14 @@
   },
   {
     "job_name": "fonmayang-fetch-radar",
-    "schedule": "10,25,40,55 * * * *",
+    "schedule": "5,35 * * * *",
     "endpoint_path": "fetch-tmd-radar",
     "time_zone": "Asia/Bangkok",
     "description": "\u26a0\ufe0f DO NOT EDIT - Managed by CI/CD setup_schedulers.sh"
   },
   {
     "job_name": "fonmayang-check-rain",
-    "schedule": "*/20 * * * *",
+    "schedule": "*/30 * * * *",
     "endpoint_path": "check-rain",
     "time_zone": "Asia/Bangkok",
     "description": "\u26a0\ufe0f DO NOT EDIT - Managed by CI/CD setup_schedulers.sh"

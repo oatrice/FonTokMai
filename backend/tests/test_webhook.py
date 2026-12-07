@@ -373,3 +373,150 @@ async def test_handle_rain_command_default_alias_d():
         assert kwargs["lng"] == 100.5018
 
 
+
+
+def test_telegram_webhook_presence_answer_acknowledged_before_weather(mock_cloud_tasks):
+    """Issue #22: answering a presence ping triggers a full weather lookup, so
+    the callback must be acknowledged before that work starts (a Cloud Run cold
+    start plus API latency otherwise lets the query expire with HTTP 400)."""
+    mock_cloud_tasks.enqueue_task.return_value = False
+    order = []
+
+    loc = MagicMock()
+    loc.latitude = 13.75
+    loc.longitude = 100.5
+    loc.name = "garden"
+    loc.presence_answer_ttl_minutes = 120
+
+    repo = AsyncMock()
+    repo.get_location = AsyncMock(return_value=loc)
+
+    @asynccontextmanager
+    async def mock_context():
+        yield repo
+
+    async def fake_answer(query_id, text=None):
+        order.append(("answer", text))
+        return True
+
+    async def fake_process(*args, **kwargs):
+        order.append(("process", kwargs.get("location_name")))
+
+    with patch("app.routers.webhook.telegram.answer_callback_query", side_effect=fake_answer) as mock_answer, \
+         patch("app.routers.webhook_callbacks.get_repo_context", side_effect=mock_context), \
+         patch("app.routers.webhook_callbacks.process_telegram_location", side_effect=fake_process), \
+         patch("app.services.telegram.httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post, \
+         patch("app.dependencies.get_http_client") as mock_client:
+        mock_post.return_value.status_code = 200
+        mock_client.return_value.post = AsyncMock()
+
+        response = client.post("/api/v1/telegram/webhook", json={
+            "update_id": 300,
+            "callback_query": {
+                "id": "cb_presence_yes",
+                "from": {"id": 7777},
+                "message": {"message_id": 9, "chat": {"id": 7777}},
+                "data": "presence_ans_garden_yes",
+            },
+        })
+
+    assert response.status_code == 200
+    assert order, "callback was never acknowledged"
+    assert order[0][0] == "answer"
+    assert "ตรวจสอบ" in (order[0][1] or "")
+    assert ("process", "garden") in order
+    assert mock_answer.call_count == 1, "callback was answered more than once"
+
+
+def test_weather_callback_enqueue_payload_marks_already_answered(mock_cloud_tasks):
+    """Issue #22: on the Cloud Tasks path the worker must receive
+    already_answered=True, and the webhook must not also run the handler."""
+    mock_cloud_tasks.enqueue_task.return_value = True
+    order = []
+
+    repo = AsyncMock()
+    loc = MagicMock()
+    loc.latitude = 13.75
+    loc.longitude = 100.5
+    loc.name = "garden"
+    loc.presence_answer_ttl_minutes = 120
+    repo.get_location = AsyncMock(return_value=loc)
+
+    @asynccontextmanager
+    async def mock_context():
+        yield repo
+
+    async def fake_answer(query_id, text=None):
+        order.append("answer")
+        return True
+
+    with patch("app.routers.webhook.telegram.answer_callback_query", side_effect=fake_answer) as mock_answer, \
+         patch("app.routers.webhook_callbacks.get_repo_context", side_effect=mock_context), \
+         patch("app.routers.webhook_callbacks.process_telegram_location", new_callable=AsyncMock) as mock_process, \
+         patch("app.services.telegram.httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+        mock_post.return_value.status_code = 200
+
+        response = client.post("/api/v1/telegram/webhook", json={
+            "update_id": 302,
+            "callback_query": {
+                "id": "cb_presence_cloud",
+                "from": {"id": 7777},
+                "message": {"message_id": 11, "chat": {"id": 7777}},
+                "data": "presence_ans_garden_yes",
+            },
+        })
+
+    assert response.status_code == 200
+    assert mock_answer.call_count == 1
+    assert order == ["answer"]
+
+    mock_cloud_tasks.enqueue_task.assert_awaited_once()
+    route, payload = mock_cloud_tasks.enqueue_task.await_args.args
+    assert route == "worker/handle-callback"
+    assert payload["already_answered"] is True
+    assert payload["callback_query"]["id"] == "cb_presence_cloud"
+    mock_process.assert_not_awaited()
+
+
+def test_telegram_webhook_light_callback_acknowledged_once_before_handler(mock_cloud_tasks):
+    """Issue #22: every callback is acknowledged before handling, and the
+    in-process handler must not answer it a second time."""
+    order = []
+
+    repo = AsyncMock()
+
+    async def fake_save(*args, **kwargs):
+        order.append("save")
+
+    repo.save_location = AsyncMock(side_effect=fake_save)
+
+    @asynccontextmanager
+    async def mock_context():
+        yield repo
+
+    async def fake_answer(query_id, text=None):
+        order.append(("answer", text))
+        return True
+
+    with patch("app.routers.webhook.telegram.answer_callback_query", side_effect=fake_answer) as mock_answer, \
+         patch("app.routers.webhook_callbacks.get_repo_context", side_effect=mock_context), \
+         patch("app.services.telegram.httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post, \
+         patch("app.dependencies.get_http_client") as mock_client:
+        mock_post.return_value.status_code = 200
+        mock_client.return_value.post = AsyncMock()
+
+        response = client.post("/api/v1/telegram/webhook", json={
+            "update_id": 301,
+            "callback_query": {
+                "id": "cb_loc_save",
+                "from": {"id": 7777},
+                "message": {"message_id": 10, "chat": {"id": 7777}},
+                "data": "loc_save_home_2m_13.75_100.5",
+            },
+        })
+
+    assert response.status_code == 200
+    assert mock_answer.await_count == 1, "callback was answered more than once"
+    assert order[0][0] == "answer", "handler ran before the callback was acknowledged"
+    assert "save" in order
+    assert repo.save_location.await_count == 1

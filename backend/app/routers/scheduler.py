@@ -1,6 +1,7 @@
 import os
 from fastapi import APIRouter, Header, HTTPException, BackgroundTasks
 from app.services.cloud_tasks import CloudTasksService
+from app.services.trial_window import handle_trial_gate
 import logging
 
 logger = logging.getLogger(__name__)
@@ -21,7 +22,11 @@ async def trigger_rain_check(background_tasks: BackgroundTasks, x_cron_secret: s
     if not x_cron_secret or x_cron_secret != CRON_SECRET:
         logger.warning("Unauthorized access to trigger-rain-check")
         raise HTTPException(status_code=401, detail="Unauthorized")
-        
+
+    trial = await handle_trial_gate("fonmayang-check-rain")
+    if trial is not None:
+        return trial
+
     tasks_svc = CloudTasksService()
     task_name = await tasks_svc.enqueue_task("worker/check-rain", {})
     if not task_name:
@@ -60,7 +65,11 @@ async def trigger_fetch_tmd_radar(background_tasks: BackgroundTasks, x_cron_secr
     """Endpoint for external schedulers to fetch and cache TMD Radar images to Firebase Storage."""
     if not x_cron_secret or x_cron_secret != CRON_SECRET:
         raise HTTPException(status_code=401, detail="Unauthorized")
-        
+
+    trial = await handle_trial_gate("fonmayang-fetch-radar")
+    if trial is not None:
+        return trial
+
     tasks_svc = CloudTasksService()
     task_name = await tasks_svc.enqueue_task("worker/fetch-tmd-radar", {})
     if not task_name:

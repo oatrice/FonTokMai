@@ -413,6 +413,95 @@ class SQLiteLocationRepository(LocationRepository):
             
         await self.session.commit()
 
+    async def get_radar_frames(self, station_code: str) -> List[dict]:
+        from app.models import RadarFrame
+        from sqlalchemy.future import select
+        
+        result = await self.session.execute(
+            select(RadarFrame)
+            .where(RadarFrame.station_code == station_code)
+            .order_by(RadarFrame.frame_idx.asc())
+        )
+        db_frames = result.scalars().all()
+        if db_frames:
+            return [
+                {
+                    "index": f.frame_idx,
+                    "url": f.url,
+                    "timestamp_utc": f.ocr_timestamp_utc.isoformat() + "Z" if f.ocr_timestamp_utc else None,
+                    "epoch_millis": f.epoch_millis,
+                    "is_verified": bool(f.is_verified)
+                }
+                for f in db_frames
+            ]
+        # Fallback to radar_latest_cache if radar_frames table has not been populated yet
+        cache = await self.get_latest_radar_cache(station_code)
+        if cache and cache.get("frames"):
+            res = []
+            for idx, f in enumerate(cache["frames"]):
+                f_idx = f.get("index", idx)
+                f_url = f.get("url", "")
+                ts = f.get("timestamp")
+                ts_utc = f.get("timestamp_utc")
+                if not ts_utc and ts:
+                    dt = datetime.fromtimestamp(float(ts), tz=timezone.utc)
+                    ts_utc = dt.isoformat()
+                epoch_ms = f.get("epoch_millis")
+                if epoch_ms is None and ts:
+                    epoch_ms = int(float(ts) * 1000)
+                is_v = f.get("is_verified", True if ts else False)
+                res.append({
+                    "index": f_idx,
+                    "url": f_url,
+                    "timestamp_utc": ts_utc,
+                    "epoch_millis": epoch_ms,
+                    "is_verified": is_v
+                })
+            return res
+        return []
+
+    async def persist_radar_frames(self, station_code: str, frames: list) -> None:
+        from app.models import RadarFrame
+        from sqlalchemy import delete
+        
+        await self.session.execute(
+            delete(RadarFrame).where(RadarFrame.station_code == station_code)
+        )
+        
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        
+        for idx, f in enumerate(frames):
+            f_idx = f.get("index", idx)
+            f_url = f.get("url", "")
+            ts = f.get("timestamp")
+            epoch_ms = f.get("epoch_millis")
+            if epoch_ms is None and ts:
+                epoch_ms = int(float(ts) * 1000)
+                
+            ts_utc = None
+            if f.get("timestamp_utc"):
+                try:
+                    ts_utc = datetime.fromisoformat(f["timestamp_utc"].replace("Z", "+00:00")).replace(tzinfo=None)
+                except Exception:
+                    pass
+            elif ts:
+                ts_utc = datetime.fromtimestamp(float(ts), tz=timezone.utc).replace(tzinfo=None)
+                
+            is_v = f.get("is_verified", True if ts else False)
+            
+            frame_obj = RadarFrame(
+                station_code=station_code,
+                frame_idx=f_idx,
+                url=f_url,
+                ocr_timestamp_utc=ts_utc,
+                epoch_millis=epoch_ms,
+                is_verified=is_v,
+                created_at=now
+            )
+            self.session.add(frame_obj)
+            
+        await self.session.commit()
+
     _global_mock_settings = {"enable_gif_fallback": True}
 
     async def get_system_settings(self) -> dict:
@@ -585,4 +674,45 @@ class SQLiteLocationRepository(LocationRepository):
         quota.count += 1
         await self.session.commit()
         return True
+
+    async def persist_health_record(
+        self,
+        station_code: str,
+        polled_at: datetime,
+        latency_minutes: Optional[int],
+        status: str
+    ) -> None:
+        from app.models import RadarStationHealth
+        record = RadarStationHealth(
+            station_code=station_code,
+            polled_at=polled_at.replace(tzinfo=None) if polled_at else datetime.now(timezone.utc).replace(tzinfo=None),
+            latency_minutes=latency_minutes,
+            status=status
+        )
+        self.session.add(record)
+        await self.session.commit()
+
+    async def get_health_timeline(
+        self,
+        station_code: Optional[str] = None,
+        hours: int = 24
+    ) -> List[dict]:
+        from app.models import RadarStationHealth
+        cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=hours)
+        query = select(RadarStationHealth).where(RadarStationHealth.polled_at >= cutoff)
+        if station_code:
+            query = query.where(RadarStationHealth.station_code == station_code)
+        query = query.order_by(RadarStationHealth.polled_at.asc())
+        result = await self.session.execute(query)
+        rows = result.scalars().all()
+        return [
+            {
+                "id": r.id,
+                "station_code": r.station_code,
+                "polled_at": r.polled_at.replace(tzinfo=timezone.utc).isoformat() if r.polled_at else None,
+                "latency_minutes": r.latency_minutes,
+                "status": r.status,
+            }
+            for r in rows
+        ]
 

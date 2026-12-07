@@ -49,14 +49,14 @@
 เมื่อจำเป็นต้องทดสอบบอทหรือความถูกต้องของอัลกอริทึมพยากรณ์ฝน แต่ในสภาพอากาศจริงไม่มีฝนตก เราสามารถใช้ประวัติรูปภาพฝนตกจริงที่ย้ายไปไว้ที่โฟลเดอร์ backup บน Firebase Storage แทนได้ดังนี้:
 
 ### 1. เปิดโหมดดึงข้อมูลจาก Backup สำหรับบอท (Local Webhook Testing)
-ในไฟล์ [backend/.env](file:///Users/oatrice/Software%20Project/FonMaYang/backend/.env) ให้เปิดใช้งานตัวแปรสภาพแวดล้อม:
+ในไฟล์ [backend/.env](file:///Users/yourname/Software%20Project/FonMaYang/backend/.env) ให้เปิดใช้งานตัวแปรสภาพแวดล้อม:
 ```env
 USE_SKN240_BACKUP=true
 ```
 * **ผลลัพธ์:** เมื่อมีการเรียกใช้เรดาร์สถานีสกลนคร (`skn240`) ระบบจะสลับไปดึงรูปภาพจาก `radar/skn240_backup/` และเลื่อนช่วงเวลาของไฟล์ให้สอดคล้องกับเวลาปัจจุบันโดยอัตโนมัติ ทำให้บอทวิเคราะห์ฝนและแจ้งเตือนพยากรณ์เหมือนพึ่งเกิดขึ้นสด ๆ ร้อน ๆ
 
 ### 2. การรันสคริปต์ทดสอบอัลกอริทึมภายนอก (Script Nowcasting Testing)
-เรามีสคริปต์ [test_kkn240_run.py](file:///Users/oatrice/Software%20Project/FonMaYang/backend/tests/test_kkn240_run.py) ที่จำลองการหาพื้นที่ฝนตกและการคำนวณ Optical Flow ของเรดาร์แต่ละสถานีผ่านตัวแปรสภาพแวดล้อม `STATION` (รองรับ `kkn240`, `skn240` ฯลฯ โดยค่าเริ่มต้นคือ `kkn240`)
+เรามีสคริปต์ [test_kkn240_run.py](file:///Users/yourname/Software%20Project/FonMaYang/backend/tests/test_kkn240_run.py) ที่จำลองการหาพื้นที่ฝนตกและการคำนวณ Optical Flow ของเรดาร์แต่ละสถานีผ่านตัวแปรสภาพแวดล้อม `STATION` (รองรับ `kkn240`, `skn240` ฯลฯ โดยค่าเริ่มต้นคือ `kkn240`)
 
 * **รันสคริปต์โดยใช้ Fixture เดิม (รวดเร็ว/ออฟไลน์):**
   ```bash

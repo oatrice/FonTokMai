@@ -2,7 +2,7 @@ import asyncio
 import pickle
 import sys
 
-sys.path.append("/Users/oatrice/Software-projects/FonMaYang/backend")
+sys.path.append("/Users/yourname/Software-projects/FonMaYang/backend")
 from app.services.tmd_radar_processor import TMDRadarProcessor
 
 async def main():
@@ -10,7 +10,7 @@ async def main():
     frames = await processor.fetch_loop_gif_and_extract_frames()
     
     import pickle
-    out = "/Users/oatrice/Software-projects/FonMaYang/backend/tmp/saved_frames_kkn240.pkl"
+    out = "/Users/yourname/Software-projects/FonMaYang/backend/tmp/saved_frames_kkn240.pkl"
     with open(out, "wb") as f:
         pickle.dump(frames, f)
     print(f"Saved {len(frames)} frames to {out}")

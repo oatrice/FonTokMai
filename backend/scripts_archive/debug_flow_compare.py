@@ -4,7 +4,7 @@ import numpy as np
 import sys
 import math
 
-sys.path.append("/Users/oatrice/Software-projects/FonMaYang/backend")
+sys.path.append("/Users/yourname/Software-projects/FonMaYang/backend")
 from app.services.tmd_radar_processor import TMDRadarProcessor
 
 def farneback_flow(prev_gray, curr_gray, winsize=15):
@@ -140,7 +140,7 @@ async def main():
                 (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (200,200,200), 1)
     out_img = np.vstack([combined, legend])
     
-    out = "/Users/oatrice/Software-projects/FonMaYang/docs/features/21_issue-56-57_feature-display-tmd-radar-images-latest-loop-directly-a54897f0/flow_method_comparison.png"
+    out = "/Users/yourname/Software-projects/FonMaYang/docs/features/21_issue-56-57_feature-display-tmd-radar-images-latest-loop-directly-a54897f0/flow_method_comparison.png"
     cv2.imwrite(out, out_img)
     print(f"\nSaved: {out}")
 

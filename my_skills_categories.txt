@@ -69,10 +69,10 @@
 *   **สำหรับเขียน Test/ฟีเจอร์:** *"ช่วยเขียนโค้ดฟีเจอร์ [ชื่อฟีเจอร์] โดยทำ TDD แบบ `tdd-workflows-tdd-cycle` หน่อย"*
 *   **สำหรับแก้บั๊ก:** *"รันโค้ดแล้วเจอ Error [ใส่ข้อความ Error] ช่วยวิเคราะห์ด้วย `debugging-toolkit-smart-debug` และเขียนวิธีแก้ให้หน่อย"*
 
-[$agent-orchestration-improve-agent](/Users/oatrice/.agents/skills/agent-orchestration-improve-agent/SKILL.md) 
-[$agent-orchestration-multi-agent-optimize](/Users/oatrice/.agents/skills/agent-orchestration-multi-agent-optimize/SKILL.md) 
-[$agent-orchestrator](/Users/oatrice/.agents/skills/agent-orchestrator/SKILL.md) 
-[$agent-squad](/Users/oatrice/.agents/skills/agent-squad/SKILL.md) 
+[$agent-orchestration-improve-agent](/Users/yourname/.agents/skills/agent-orchestration-improve-agent/SKILL.md) 
+[$agent-orchestration-multi-agent-optimize](/Users/yourname/.agents/skills/agent-orchestration-multi-agent-optimize/SKILL.md) 
+[$agent-orchestrator](/Users/yourname/.agents/skills/agent-orchestrator/SKILL.md) 
+[$agent-squad](/Users/yourname/.agents/skills/agent-squad/SKILL.md) 
 ---
 
 สำหรับการทำงานการ์ด **Issue #182** *(Fix `/tracking` and `/nowcast` Telegram commands not executing processing logic)* แนะนำให้ใช้ Agent Skills ตามลำดับและบทบาทดังนี้ครับ:
@@ -206,31 +206,70 @@
 ---
 
 #Implement
-[$grill-with-docs](/Users/oatrice/.agents/skills/grill-with-docs/SKILL.md) #ลอง Grill ก่อน implement ด้วย
+[$grill-with-docs](/Users/yourname/.agents/skills/grill-with-docs/SKILL.md) #ลอง Grill ก่อน implement ด้วย
 [wayfinder](slashCommand;wayfinder)
-[$senior-architect](/Users/oatrice/.agents/skills/senior-architect/SKILL.md)
-[$architect-review](/Users/oatrice/.agents/skills/architect-review/SKILL.md)
-[$architect-review](/Users/oatrice/.agents/skills/architect-review/SKILL.md)
-[$c4-container](/Users/oatrice/.agents/skills/c4-container/SKILL.md)
-[$domain-driven-design](/Users/oatrice/.agents/skills/domain-driven-design/SKILL.md)
-[$writing-plans](/Users/oatrice/.agents/skills/writing-plans/SKILL.md)
-[$executing-plans](/Users/oatrice/.agents/skills/executing-plans/SKILL.md)
-[$jobs-to-be-done-analyst](/Users/oatrice/.agents/skills/jobs-to-be-done-analyst/SKILL.md)
-[$vibe-code-auditor](/Users/oatrice/.agents/skills/vibe-code-auditor/SKILL.md)
-[$tdd-workflows-tdd-cycle](/Users/oatrice/.agents/skills/tdd-workflows-tdd-cycle/SKILL.md)
-[$using-git-worktrees](/Users/oatrice/.agents/skills/using-git-worktrees/SKILL.md) เพื่อให้ sub-agent ทำงานแบบ parallel ได้
+[$senior-architect](/Users/yourname/.agents/skills/senior-architect/SKILL.md)
+[$architect-review](/Users/yourname/.agents/skills/architect-review/SKILL.md)
+[$architect-review](/Users/yourname/.agents/skills/architect-review/SKILL.md)
+[$c4-container](/Users/yourname/.agents/skills/c4-container/SKILL.md)
+[$domain-driven-design](/Users/yourname/.agents/skills/domain-driven-design/SKILL.md)
+[$writing-plans](/Users/yourname/.agents/skills/writing-plans/SKILL.md)
+[$executing-plans](/Users/yourname/.agents/skills/executing-plans/SKILL.md)
+[$jobs-to-be-done-analyst](/Users/yourname/.agents/skills/jobs-to-be-done-analyst/SKILL.md)
+[$vibe-code-auditor](/Users/yourname/.agents/skills/vibe-code-auditor/SKILL.md)
+[$tdd-workflows-tdd-cycle](/Users/yourname/.agents/skills/tdd-workflows-tdd-cycle/SKILL.md)
+[$using-git-worktrees](/Users/yourname/.agents/skills/using-git-worktrees/SKILL.md) เพื่อให้ sub-agent ทำงานแบบ parallel ได้
 /doc-version-updater
-[$agent-orchestration-improve-agent](/Users/oatrice/.agents/skills/agent-orchestration-improve-agent/SKILL.md)
-[$agent-orchestration-multi-agent-optimize](/Users/oatrice/.agents/skills/agent-orchestration-multi-agent-optimize/SKILL.md)
-[$tdd-orchestrator](/Users/oatrice/.agents/skills/tdd-orchestrator/SKILL.md)
-[$agent-squad](/Users/oatrice/.agents/skills/agent-squad/SKILL.md)
-[$subagent-driven-development](/Users/oatrice/.agents/skills/subagent-driven-development/SKILL.md)
-[$subagent-orchestrator](/Users/oatrice/.agents/skills/subagent-orchestrator/SKILL.md) 
+[$agent-orchestration-improve-agent](/Users/yourname/.agents/skills/agent-orchestration-improve-agent/SKILL.md)
+[$agent-orchestration-multi-agent-optimize](/Users/yourname/.agents/skills/agent-orchestration-multi-agent-optimize/SKILL.md)
+[$tdd-orchestrator](/Users/yourname/.agents/skills/tdd-orchestrator/SKILL.md)
+[$agent-squad](/Users/yourname/.agents/skills/agent-squad/SKILL.md)
+[$subagent-driven-development](/Users/yourname/.agents/skills/subagent-driven-development/SKILL.md)
+[$subagent-orchestrator](/Users/yourname/.agents/skills/subagent-orchestrator/SKILL.md) 
 
 *ใช้ model: gemini
 
 เริ่ม implement ด้วย Agent Skills ทั้งหมดนี้ได้เลย จะทำ worktree เพื่อ parallel ด้วย sub-agent ด้วยก็ได้
 เช็คด้วยว่ามี AI Agent อื่นๆกำลังทำงานใน branch, worktree เดียวกันไหม ถ้ามีให้แยก worktree เสมอ
+
+---
+
+# testing & cicd
+[api-security-testing](slashCommand;api-security-testing) 
+[awt-e2e-testing](slashCommand;awt-e2e-testing) 
+[brooks-test](slashCommand;brooks-test) 
+[browser-testing-with-devtools](slashCommand;browser-testing-with-devtools) 
+[burp-suite-testing](slashCommand;burp-suite-testing) 
+[e2e-testing](slashCommand;e2e-testing) 
+[e2e-testing-patterns](slashCommand;e2e-testing-patterns) 
+[lambdatest-agent-skills](slashCommand;lambdatest-agent-skills) 
+[performance-testing-review-multi-agent-review](slashCommand;performance-testing-review-multi-agent-review) 
+[performance-testing-review-ai-review](slashCommand;performance-testing-review-ai-review) 
+[testing-qa](slashCommand;testing-qa) 
+[unit-testing-test-generate](slashCommand;unit-testing-test-generate) 
+[test-automator](slashCommand;test-automator) 
+[cicd-automation-workflow-automate](slashCommand;cicd-automation-workflow-automate) 
+[create-manual-verification](slashCommand;create-manual-verification) 
+[epic-branch-workflow](slashCommand;epic-branch-workflow) 
+
+[k6-load-testing](slashCommand;k6-load-testing) 
+[performance-profiling](slashCommand;performance-profiling) 
+[sql-injection-testing](slashCommand;sql-injection-testing) 
+[xss-html-injection](slashCommand;xss-html-injection) 
+[idor-testing](slashCommand;idor-testing) 
+[api-fuzzing-bug-bounty](slashCommand;api-fuzzing-bug-bounty) 
+[screen-reader-testing](slashCommand;screen-reader-testing) 
+[wcag-audit-patterns](slashCommand;wcag-audit-patterns) 
+[android_ui_verification](slashCommand;android_ui_verification) 
+[appium-skill](slashCommand;appium-skill) 
+[cypress-skill](slashCommand;cypress-skill) 
+[webdriverio-skill](slashCommand;webdriverio-skill) 
+[puppeteer-skill](slashCommand;puppeteer-skill) 
+[pypict-skill](slashCommand;pypict-skill) 
+
+ใช้ Agent Skills เหล่านี้ให้หมด เพื่อทำการทดสอบในทุกวิธี ทุกมิติ
+create/update/remove(deprecated, unused) test files ด้วย
+
 ---
 
 #code review
@@ -269,57 +308,20 @@
 
 ใช้ Agent Skills เหล่านี้ให้หมด เพื่อทำการ code review ในทุกวิธี ทุกมิติ
 ตั้งแต่ dev/staging/main branch to head commit
----
 
-# testing & cicd
-/api-security-testing
-/awt-e2e-testing
-/brooks-test
-/browser-testing-with-devtools
-/burp-suite-testing
-/e2e-testing
-/e2e-testing-patterns
-/lambdatest-agent-skills
-/performance-testing-review-multi-agent-review
-/performance-testing-review-ai-review
-/testing-qa
-/unit-testing-test-generate
-/test-automator
-/cicd-automation-workflow-automate
-/create-manual-verification
-/epic-branch-workflow
-
-/k6-load-testing
-/performance-profiling
-/sql-injection-testing
-/xss-html-injection
-/idor-testing
-/api-fuzzing-bug-bounty
-/screen-reader-testing
-/wcag-audit-patterns
-/android_ui_verification
-/appium-skill
-/cypress-skill
-/webdriverio-skill
-/puppeteer-skill
-/pypict-skill
-
-ใช้ Agent Skills เหล่านี้ให้หมด เพื่อทำการทดสอบในทุกวิธี ทุกมิติ
-create/update/remove(deprecated, unused) test files ด้วย
-
-มี Agent Skills ไหนบ้างที่ยังไม่ได้ใช้ตอนทำ code review, รวมถึงตอนที่ทำการทดสอบ
+มี Agent Skills ไหนบ้างที่ยังไม่ได้ใช้ตอนทำ testing & cicd
 ตั้งแต่ dev/staging/main branch to head commit
 ---
 
 Before create MR
-/create-issue-gate + /dos-verify-done-claims
-/git-pr-review + /pr-writer + /create-pr
-/pr-merge-champion
-/smart-git-automation
-/subtask-branch-integrator
-/epic-branch-workflow
-/gitlab-ci-patterns
-/doc-version-updater
+[create-issue-gate](slashCommand;create-issue-gate)  + [dos-verify-done-claims](slashCommand;dos-verify-done-claims) 
+[git-pr-review](slashCommand;git-pr-review)  + [pr-writer](slashCommand;pr-writer)  + [create-pr](slashCommand;create-pr) 
+[pr-merge-champion](slashCommand;pr-merge-champion) 
+[smart-git-automation](slashCommand;smart-git-automation) 
+[subtask-branch-integrator](slashCommand;subtask-branch-integrator) 
+[epic-branch-workflow](slashCommand;epic-branch-workflow) 
+[gitlab-ci-patterns](slashCommand;gitlab-ci-patterns) 
+[doc-version-updater](slashCommand;doc-version-updater) 
 
 [git-pr-review](slashCommand;git-pr-review) 
 เช็ค commit ตั้งแต่ staging to head ว่ามีการ์ด issues อะไรที่เกี่ยวข้องบ้าง ถ้ายังไม่มีก็สร้างใหม่ได้เลย แล้วแนบเข้าไปใน PR ด้วย
@@ -333,24 +335,24 @@ changelog ถ้า version ยิบย่อยหลายๆอันใน 
 ===
 
 # debugging
-[$debugging-toolkit-smart-debug](/Users/oatrice/.agents/skills/debugging-toolkit-smart-debug/SKILL.md) 
-[$systematic-debugging](/Users/oatrice/.agents/skills/systematic-debugging/SKILL.md) 
-[$error-diagnostics-smart-debug](/Users/oatrice/.agents/skills/error-diagnostics-smart-debug/SKILL.md) 
-[$error-debugging-multi-agent-review](/Users/oatrice/.agents/skills/error-debugging-multi-agent-review/SKILL.md) 
-[$find-bugs](/Users/oatrice/.agents/skills/find-bugs/SKILL.md) 
-[$bug-hunter](/Users/oatrice/.agents/skills/bug-hunter/SKILL.md) 
-[$mock-hunter](/Users/oatrice/.agents/skills/mock-hunter/SKILL.md) 
-[$test-fixing](/Users/oatrice/.agents/skills/test-fixing/SKILL.md) 
-[$bug-hunter](/Users/oatrice/.agents/skills/bug-hunter/SKILL.md) 
-[$mock-hunter](/Users/oatrice/.agents/skills/mock-hunter/SKILL.md) 
-[$test-fixing](/Users/oatrice/.agents/skills/test-fixing/SKILL.md) 
-[$code-review](/Users/oatrice/.agents/skills/code-review/SKILL.md) 
-[$code-reviewer](/Users/oatrice/.agents/skills/code-reviewer/SKILL.md) 
-[$vibe-code-auditor](/Users/oatrice/.agents/skills/vibe-code-auditor/SKILL.md) 
-[$differential-review](/Users/oatrice/.agents/skills/differential-review/SKILL.md) 
+[$debugging-toolkit-smart-debug](/Users/yourname/.agents/skills/debugging-toolkit-smart-debug/SKILL.md) 
+[$systematic-debugging](/Users/yourname/.agents/skills/systematic-debugging/SKILL.md) 
+[$error-diagnostics-smart-debug](/Users/yourname/.agents/skills/error-diagnostics-smart-debug/SKILL.md) 
+[$error-debugging-multi-agent-review](/Users/yourname/.agents/skills/error-debugging-multi-agent-review/SKILL.md) 
+[$find-bugs](/Users/yourname/.agents/skills/find-bugs/SKILL.md) 
+[$bug-hunter](/Users/yourname/.agents/skills/bug-hunter/SKILL.md) 
+[$mock-hunter](/Users/yourname/.agents/skills/mock-hunter/SKILL.md) 
+[$test-fixing](/Users/yourname/.agents/skills/test-fixing/SKILL.md) 
+[$bug-hunter](/Users/yourname/.agents/skills/bug-hunter/SKILL.md) 
+[$mock-hunter](/Users/yourname/.agents/skills/mock-hunter/SKILL.md) 
+[$test-fixing](/Users/yourname/.agents/skills/test-fixing/SKILL.md) 
+[$code-review](/Users/yourname/.agents/skills/code-review/SKILL.md) 
+[$code-reviewer](/Users/yourname/.agents/skills/code-reviewer/SKILL.md) 
+[$vibe-code-auditor](/Users/yourname/.agents/skills/vibe-code-auditor/SKILL.md) 
+[$differential-review](/Users/yourname/.agents/skills/differential-review/SKILL.md) 
 /memory-leak-debugging
 /a11y-debugging
-[$react-component-performance](/Users/oatrice/.agents/skills/react-component-performance/SKILL.md) 
+[$react-component-performance](/Users/yourname/.agents/skills/react-component-performance/SKILL.md) 
 
 ใช้ Agent Skills ทั้งหมดนี้ให้หมดทุก Skills
 ---

@@ -1,7 +1,9 @@
 import os
+import json
 import time
 import logging
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 from zoneinfo import ZoneInfo
 from app.dependencies import get_repo_context
 from app.services.weather_manager import WeatherManager
@@ -16,8 +18,21 @@ logger = logging.getLogger(__name__)
 ALERT_COOLDOWN_MINUTES = int(os.getenv("ALERT_COOLDOWN_MINUTES", "120"))
 RAIN_TRIGGER_THRESHOLD_MM = float(os.getenv("RAIN_TRIGGER_THRESHOLD_MM", "0.5"))
 
+# Issue #27: coarse global models produce rain alerts where TMD radar sees none.
+# They stay available for user-triggered lookups, but proactive alerts skip them
+# (fallback continues to the next endpoint). Comma-separated; empty disables.
+ALERT_BLOCKED_ENDPOINTS = {
+    ep.strip()
+    for ep in os.getenv("ALERT_BLOCKED_ENDPOINTS", "rainbow-global").split(",")
+    if ep.strip()
+}
+
 # Use Thailand timezone for display
 BKK_TZ = ZoneInfo("Asia/Bangkok")
+
+# Issue #348: best-effort snapshot persistence for the admin alert history.
+RAIN_ALERT_LOG_ENABLED = os.getenv("RAIN_ALERT_LOG_ENABLED", "true").lower() == "true"
+RAIN_ALERT_SNAPSHOT_TIMEOUT_SECONDS = float(os.getenv("RAIN_ALERT_SNAPSHOT_TIMEOUT_SECONDS", "8"))
 
 
 import asyncio
@@ -31,7 +46,12 @@ async def _evaluate_location(loc, mock_states, weather_manager, now, sem):
                 if time_since_last_alert < timedelta(minutes=ALERT_COOLDOWN_MINUTES):
                     try:
                         mock_state_pre = mock_states.get(loc.chat_id)
-                        pre_result = await weather_manager.predict_rain(loc.latitude, loc.longitude, mock_state=mock_state_pre, location_name=loc.name)
+                        pre_result = await weather_manager.predict_rain(
+                            loc.latitude, loc.longitude,
+                            mock_state=mock_state_pre,
+                            location_name=loc.name,
+                            excluded_endpoints=ALERT_BLOCKED_ENDPOINTS,
+                        )
                         current_max_rain = pre_result.get("max_rain", 0.0)
                         last_max_rain = loc.last_alert_max_rain or 0.0
 
@@ -57,11 +77,19 @@ async def _evaluate_location(loc, mock_states, weather_manager, now, sem):
 
             if not severity_escalated:
                 mock_state = mock_states.get(loc.chat_id)
-                result = await weather_manager.predict_rain(loc.latitude, loc.longitude, mock_state=mock_state, location_name=loc.name)
+                result = await weather_manager.predict_rain(
+                    loc.latitude, loc.longitude,
+                    mock_state=mock_state,
+                    location_name=loc.name,
+                    excluded_endpoints=ALERT_BLOCKED_ENDPOINTS,
+                )
 
             max_rain = result.get("max_rain", 0.0)
+            endpoint = result.get("endpoint")
+            # Never turn "all providers failed/skipped" into a false all-clear.
+            has_weather_data = endpoint not in (None, "error") and bool(result.get("predictions"))
             if max_rain < RAIN_TRIGGER_THRESHOLD_MM:
-                if loc.last_alert_max_rain and loc.last_alert_max_rain > 0.0:
+                if has_weather_data and loc.last_alert_max_rain and loc.last_alert_max_rain > 0.0:
                     logger.info(f"Sending All-Clear alert for chat_id {loc.chat_id}")
                     loc_name_str = f" '{loc.name.capitalize()}' " if loc.name and loc.name.lower() != "default" else ""
                     text = f"☀️ สภาพอากาศ ณ พิกัด{loc_name_str}เคลียร์แล้ว\n(ไม่มีแนวโน้มฝนตกในขณะนี้)"
@@ -146,6 +174,50 @@ async def _evaluate_location(loc, mock_states, weather_manager, now, sem):
         except Exception as e:
             logger.error(f"Failed to evaluate location {loc.name} for chat_id {loc.chat_id}: {e}")
             return {"loc": loc, "type": "error", "error": str(e)}
+
+
+async def _persist_rain_alert_snapshot(loc, result, max_rain, now, is_mock: bool = False):
+    """Record a rain alert and its radar snapshot without risking alert delivery (Issue #348)."""
+    if not RAIN_ALERT_LOG_ENABLED or is_mock:
+        return
+
+    try:
+        from app.models import RainAlertLog
+        from app.services.radar_snapshot_service import capture_snapshot_for_location
+
+        station_id, storage_path = await asyncio.wait_for(
+            capture_snapshot_for_location(loc.latitude, loc.longitude, triggered_at=now),
+            timeout=RAIN_ALERT_SNAPSHOT_TIMEOUT_SECONDS,
+        )
+        if not station_id:
+            return
+
+        evaluation = {
+            "location_name": loc.name,
+            "latitude": loc.latitude,
+            "longitude": loc.longitude,
+            "max_rain": max_rain,
+            "endpoint": result.get("endpoint"),
+            "intensity": result.get("intensity"),
+            "duration_minutes": result.get("duration_minutes"),
+        }
+
+        async with get_repo_context() as repo:
+            session = getattr(repo, "session", None)
+            if not session:
+                return
+            session.add(
+                RainAlertLog(
+                    station_id=station_id,
+                    triggered_at=now.replace(tzinfo=None),
+                    rain_level=float(max_rain or 0.0),
+                    storage_path=storage_path,
+                    evaluation_json=json.dumps(evaluation, ensure_ascii=False),
+                )
+            )
+            await session.commit()
+    except Exception as e:
+        logger.warning(f"[rain-alert-log] Snapshot/log persistence skipped: {e}")
 
 
 async def _send_combined_alerts(chat_id, eval_results, now, is_mock: bool = False):
@@ -297,6 +369,13 @@ async def _send_combined_alerts(chat_id, eval_results, now, is_mock: bool = Fals
                         await repo.session.commit()
             except Exception as e:
                 logger.error(f"Failed to write to SystemUsageEvent: {e}")
+
+            # Issue #348: audit trail + radar snapshot (best-effort, never blocks delivery)
+            for r in valid_results:
+                if r["type"] == "rain":
+                    await _persist_rain_alert_snapshot(
+                        r["loc"], r["result"], r.get("max_rain", 0.0), now, is_mock=is_mock
+                    )
         else:
             return 1, errors
 
@@ -532,10 +611,49 @@ async def check_disasters_infrequent_routine():
         for event in fires:
             await process_disaster_event(repo, "fire", event)
 
-async def fetch_tmd_radar_routine():
+async def get_radar_station_codes() -> list[str]:
+    """Return the active TMD radar station codes (DB registry, static fallback)."""
+    from app.database import AsyncSessionLocal
+    from app.services.tmd_radar_registry import radar_registry
+
+    async with AsyncSessionLocal() as session:
+        active_stations_map = await radar_registry.get_all_stations(session)
+        stations = list(active_stations_map.keys())
+
+    if not stations:
+        stations = ["kkn240", "skn240", "tak", "cri", "chn", "cmp", "hyi", "phs", "ryg", "srt", "svp240", "ubn240"]
+
+    return stations
+
+
+async def fetch_tmd_radar_station(station: str) -> dict:
+    """Fetch and cache a single station (used by the per-station Cloud Tasks fan-out)."""
+    from app.services.tmd_radar_processor import TMDRadarProcessor
+    from app.dependencies import get_repo_context
+
+    try:
+        processor = TMDRadarProcessor(station_code=station)
+        return await processor.update_radar_cache(force=False)
+    except Exception as e:
+        logger.error(f"Failed to cache TMD radar for {station}: {e}")
+        try:
+            async with get_repo_context() as repo:
+                await repo.persist_health_record(
+                    station_code=station,
+                    polled_at=datetime.now(timezone.utc),
+                    latency_minutes=None,
+                    status="offline"
+                )
+        except Exception:
+            pass
+        return {"station": station, "updated": False, "error": str(e)}
+
+
+async def fetch_tmd_radar_routine(stations: Optional[list[str]] = None):
     """Run frequently (e.g., every 5 mins) to fetch and cache TMD Radar images to Firebase Storage and Firestore.
     
     Processes all stations in PARALLEL using asyncio.gather for improved performance.
+    Pass ``stations`` to limit the run to specific station codes.
     """
     logger.info("Starting TMD Radar Cache Phase...")
     import time
@@ -543,29 +661,15 @@ async def fetch_tmd_radar_routine():
     errors = 0
     stations_updated = 0
 
-    from app.services.tmd_radar_processor import TMDRadarProcessor
-    from app.dependencies import get_repo_context
     from app.services.metrics_service import MetricsService
-    from app.database import AsyncSessionLocal
-    from app.services.tmd_radar_registry import radar_registry
-    import httpx
+    from app.dependencies import get_repo_context
     import asyncio
 
-    # Dynamically load all active stations from Neon DB (or registry fallback)
-    async with AsyncSessionLocal() as session:
-        active_stations_map = await radar_registry.get_all_stations(session)
-        stations_to_update = list(active_stations_map.keys())
-
-    if not stations_to_update:
-        stations_to_update = ["kkn240", "skn240", "tak", "cri", "chn", "cmp", "hyi", "phs", "ryg", "srt", "svp240", "ubn240"]
+    # Dynamically load active stations from Neon DB (or registry fallback)
+    stations_to_update = list(stations) if stations else await get_radar_station_codes()
 
     async def _process_station(station: str) -> dict:
-        try:
-            processor = TMDRadarProcessor(station_code=station)
-            return await processor.update_radar_cache(force=False)
-        except Exception as e:
-            logger.error(f"Failed to cache TMD radar for {station}: {e}")
-            return {"station": station, "updated": False, "error": str(e)}
+        return await fetch_tmd_radar_station(station)
 
     # Run all stations in PARALLEL — reduces total time from 3×T to max(T)
     station_results = await asyncio.gather(
@@ -573,15 +677,22 @@ async def fetch_tmd_radar_routine():
         return_exceptions=True
     )
 
-    for res in station_results:
+    stations_status: dict[str, str] = {}
+    for station, res in zip(stations_to_update, station_results):
         if isinstance(res, Exception):
-            logger.error(f"Unhandled exception in station task: {res}")
+            logger.error(f"Unhandled exception in station task for {station}: {res}")
             errors += 1
+            stations_status[station] = f"error: {res}"
         elif isinstance(res, dict):
             if res.get("updated"):
                 stations_updated += 1
             if res.get("error"):
                 errors += 1
+                stations_status[station] = f"error: {res.get('error')}"
+            else:
+                stations_status[station] = "ok"
+        else:
+            stations_status[station] = "ok"
 
     # Record Metrics
     duration_s = time.time() - start_time
@@ -597,6 +708,14 @@ async def fetch_tmd_radar_routine():
             )
     except Exception as e:
         logger.error(f"Failed to save metrics for fetch_tmd_radar: {e}")
+
+    return {
+        "total": len(stations_to_update),
+        "succeeded": stations_updated,
+        "failed": errors,
+        "duration_s": round(duration_s, 2),
+        "stations": stations_status,
+    }
 
 
 

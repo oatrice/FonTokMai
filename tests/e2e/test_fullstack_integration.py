@@ -7,9 +7,9 @@ from playwright.async_api import async_playwright
 def set_db_milestone_lock(is_locked: bool):
     val_json = json.dumps("true" if is_locked else "false")
     db_paths = [
-        "/Users/oatrice/Software Project/FonMaYang/fonmayang.db",
-        "/Users/oatrice/Software Project/FonMaYang/backend/fonmayang.db",
-        "/Users/oatrice/Software Project/FonMaYang/.worktrees/frontend-squad/backend/fonmayang.db",
+        "/Users/yourname/Software Project/FonMaYang/fonmayang.db",
+        "/Users/yourname/Software Project/FonMaYang/backend/fonmayang.db",
+        "/Users/yourname/Software Project/FonMaYang/.worktrees/frontend-squad/backend/fonmayang.db",
     ]
     for db_path in db_paths:
         if os.path.exists(os.path.dirname(db_path)):

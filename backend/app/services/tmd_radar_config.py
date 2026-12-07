@@ -50,37 +50,41 @@ class StationConfig:
 # Approximate bounding boxes for 120km radius.
 # 1 degree is roughly 111km. 120km is ~1.08 degrees.
 # KKN Center: ~16.43, 102.83
+# KKN 120km Center: 16.43, 102.83
+# latDelta = 120/111.32 = 1.0780°  lngDelta = 120/(111.32*cos(16.43°)) = 1.1239°
 KKN_BBOX = BoundingBox(
-    lat_max=17.53, 
-    lng_min=101.73, 
-    lat_min=15.33, 
-    lng_max=103.93
+    lat_max=17.5080,
+    lng_min=101.7061,
+    lat_min=15.3520,
+    lng_max=103.9539
 )
 
 # SKN Center: ~17.16, 104.13
 SKN_BBOX = BoundingBox(
-    lat_max=19.32, 
-    lng_min=101.95, 
-    lat_min=15.00, 
+    lat_max=19.32,
+    lng_min=101.95,
+    lat_min=15.00,
     lng_max=106.35
 )
 
-# KKN 240km Center: ~16.43, 102.83
+# KKN 240km Center: 16.43, 102.83
+# latDelta = 240/111.32 = 2.1559°  lngDelta = 240/(111.32*cos(16.43°)) = 2.2477°
 KKN240_BBOX = BoundingBox(
-    lat_max=18.59, 
-    lng_min=100.67, 
-    lat_min=14.27, 
-    lng_max=104.99
+    lat_max=18.5859,
+    lng_min=100.5823,
+    lat_min=14.2741,
+    lng_max=105.0777
 )
 
 # Bounding Boxes for Nationwide TMD Stations (~240km radius, ~2.16 deg offset)
 SVP240_BBOX = BoundingBox(lat_max=15.85, lng_min=98.59, lat_min=11.53, lng_max=102.91)
-NTP240_BBOX = BoundingBox(lat_max=16.03, lng_min=98.37, lat_min=11.71, lng_max=102.69)
 CMI240_BBOX = BoundingBox(lat_max=20.93, lng_min=96.81, lat_min=16.61, lng_max=101.13)
 PHS240_BBOX = BoundingBox(lat_max=18.94, lng_min=98.11, lat_min=14.62, lng_max=102.43)
 UBN240_BBOX = BoundingBox(lat_max=17.41, lng_min=102.72, lat_min=13.09, lng_max=107.04)
 SRT240_BBOX = BoundingBox(lat_max=11.29, lng_min=97.17, lat_min=6.97, lng_max=101.49)
 CMP240_BBOX = BoundingBox(lat_max=12.66, lng_min=97.02, lat_min=8.33, lng_max=101.34)
+# Ranong (rng) 240 km: center 9.96 N, 98.63 E, +/-2.16 deg (240 km).
+RNG240_BBOX = BoundingBox(lat_max=12.12, lng_min=96.47, lat_min=7.80, lng_max=100.79)
 PKT240_BBOX = BoundingBox(lat_max=10.04, lng_min=96.16, lat_min=5.72, lng_max=100.48)
 CHN240_BBOX = BoundingBox(lat_max=17.35, lng_min=97.88, lat_min=13.02, lng_max=102.36)
 RYG240_BBOX = BoundingBox(lat_max=14.84, lng_min=99.12, lat_min=10.52, lng_max=103.44)
@@ -94,20 +98,20 @@ STATIONS = {
         name="Hat Yai (240km) / หาดใหญ่",
         static_image_url="https://weather.tmd.go.th/hyi/hyi240_latest.jpg",
         loop_page_url="https://weather.tmd.go.th/hyiloop.php",
-        loop_gif_url="https://weather.tmd.go.th/hyi/hyiloop.gif",
+        loop_gif_url="https://weather.tmd.go.th/hyi/hyiHQloop.gif",
         bbox=HYI240_BBOX,
-        projection_type="linear",
+        projection_type="azimuthal",
         center_lat=6.9248,
         center_lng=100.4385,
         radius_km=240.0,
-        static_crop_x=55,
-        static_crop_y=34,
-        static_crop_width=720,
-        static_crop_height=720,
-        loop_crop_x=55,
-        loop_crop_y=34,
-        loop_crop_width=720,
-        loop_crop_height=720,
+        static_crop_x=36,
+        static_crop_y=0,
+        static_crop_width=761,
+        static_crop_height=787,
+        loop_crop_x=200,
+        loop_crop_y=0,
+        loop_crop_width=1562,
+        loop_crop_height=1584,
     ),
     "srt": StationConfig(
         code="srt",
@@ -197,7 +201,7 @@ STATIONS = {
     "chn": StationConfig(
         code="chn",
         name="Chainat (240km) / ชัยนาท",
-        static_image_url="https://weather.tmd.go.th/chn/chn240_latest.gif",
+        static_image_url="https://weather.tmd.go.th/chn/chn240_latest.jpg",
         loop_page_url="https://weather.tmd.go.th/chn.php",
         loop_gif_url="https://weather.tmd.go.th/chn/chnloop.gif",
         bbox=CHN240_BBOX,
@@ -222,8 +226,8 @@ STATIONS = {
         loop_gif_url="",
         bbox=KKN_BBOX,
         projection_type="azimuthal",
-        center_lat=16.4322,
-        center_lng=102.8236,
+        center_lat=16.43,    # Android RadarStationRepository.kt
+        center_lng=102.83,   # Android RadarStationRepository.kt
         radius_km=120.0,
         static_crop_x=80,
         static_crop_y=40,
@@ -243,8 +247,8 @@ STATIONS = {
         loop_gif_url="https://weather.tmd.go.th/kkn/kknloop.gif",
         bbox=KKN240_BBOX,
         projection_type="azimuthal",
-        center_lat=16.4322,
-        center_lng=102.8236,
+        center_lat=16.43,    # Android RadarStationRepository.kt
+        center_lng=102.83,   # Android RadarStationRepository.kt
         radius_km=240.0,
         # Crop calibrated to exact radar center crosshair at (433, 391):
         # Crop X = 433 - 362 = 71, Crop Y = 391 - 362 = 29
@@ -258,6 +262,7 @@ STATIONS = {
         loop_crop_height=724,
         legend_bboxes=[(730, 100, 800, 750), (0, 740, 800, 800), (0, 0, 400, 60)]
     ),
+
     "skn240": StationConfig(
         code="skn240",
         name="Sakon Nakhon (240km)",
@@ -284,41 +289,22 @@ STATIONS = {
         name="Bangkok Suvarnabhumi (240km)",
         static_image_url="https://weather.tmd.go.th/svp/svp240_latest.jpg",
         loop_page_url="https://weather.tmd.go.th/svpLoop.php",
-        loop_gif_url="https://weather.tmd.go.th/svp/svp240_HQ_Loop.gif",
+        loop_gif_url="https://weather.tmd.go.th/svp/svploop.gif",
         bbox=SVP240_BBOX,
         projection_type="azimuthal",
         center_lat=13.6860,
         center_lng=100.7486,
         radius_km=240.0,
-        static_crop_x=267,
-        static_crop_y=197,
-        static_crop_width=402,
-        static_crop_height=402,
-        loop_crop_x=267,
-        loop_crop_y=197,
-        loop_crop_width=402,
-        loop_crop_height=402
-    ),
-    "ntp240": StationConfig(
-        code="ntp240",
-        name="Nonthaburi / Don Mueang (240km)",
-        static_image_url="https://weather.tmd.go.th/ntp/ntp240_latest.jpg",
-        loop_page_url="https://weather.tmd.go.th/ntpLoop.php",
-        loop_gif_url="https://weather.tmd.go.th/ntp/ntploop.gif",
-        bbox=NTP240_BBOX,
-        projection_type="azimuthal",
-        center_lat=13.87,
-        center_lng=100.53,
-        radius_km=240.0,
         static_crop_x=72,
-        static_crop_y=28,
-        static_crop_width=728,
-        static_crop_height=728,
+        static_crop_y=2,
+        static_crop_width=792,
+        static_crop_height=792,
         loop_crop_x=72,
-        loop_crop_y=28,
-        loop_crop_width=728,
-        loop_crop_height=728
+        loop_crop_y=2,
+        loop_crop_width=792,
+        loop_crop_height=792
     ),
+    # Note: Chiang Mai feed is offline; TMD has commented out cmi240 on weather.tmd.go.th/cmi240.php
     "cmi240": StationConfig(
         code="cmi240",
         name="Chiang Mai (240km)",
@@ -418,6 +404,29 @@ STATIONS = {
         loop_crop_y=13,
         loop_crop_width=750,
         loop_crop_height=750,
+    ),
+    # Ranong (rng) replaces the stale Chumphon (cmp) feed for the upper Gulf /
+    # Andaman coast (#371). Static and loop images are 1209x945; the radar map is
+    # the left 945x945 square and the dBZ legend panel on the right is excluded.
+    "rng": StationConfig(
+        code="rng",
+        name="Ranong (240km) / ระนอง",
+        static_image_url="https://weather.tmd.go.th/rng/rng240_latest.jpg",
+        loop_page_url="https://weather.tmd.go.th/rng240Loop.php",
+        loop_gif_url="https://weather.tmd.go.th/rng/rngloop.gif",
+        bbox=RNG240_BBOX,
+        projection_type="azimuthal",
+        center_lat=9.96,
+        center_lng=98.63,
+        radius_km=240.0,
+        static_crop_x=0,
+        static_crop_y=0,
+        static_crop_width=945,
+        static_crop_height=945,
+        loop_crop_x=0,
+        loop_crop_y=0,
+        loop_crop_width=945,
+        loop_crop_height=945,
     ),
     "pkt240": StationConfig(
         code="pkt240",

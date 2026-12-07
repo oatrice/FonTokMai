@@ -1,5 +1,5 @@
 import re
-with open("/Users/oatrice/.gemini/antigravity/brain/4212bc90-86db-42db-8a58-0b3e54003a44/task.md", "r") as f:
+with open("/Users/yourname/.gemini/antigravity/brain/4212bc90-86db-42db-8a58-0b3e54003a44/task.md", "r") as f:
     content = f.read()
 
 # Update Phase 2 to completed
@@ -12,5 +12,5 @@ content = content.replace("- [ ] Replace tuple-based state variables with strong
 content = content.replace("[ ] **Phase 3: Core Structural - NowcastPort & Adapters (MR 3)**", "[/] **Phase 3: Core Structural - NowcastPort & Adapters (MR 3)**")
 content = content.replace("- [ ] Create `NowcastPort` protocol representing expected inputs and outputs for any prediction system.", "- [/] Create `NowcastPort` protocol representing expected inputs and outputs for any prediction system.")
 
-with open("/Users/oatrice/.gemini/antigravity/brain/4212bc90-86db-42db-8a58-0b3e54003a44/task.md", "w") as f:
+with open("/Users/yourname/.gemini/antigravity/brain/4212bc90-86db-42db-8a58-0b3e54003a44/task.md", "w") as f:
     f.write(content)

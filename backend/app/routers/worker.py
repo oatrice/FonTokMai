@@ -1,4 +1,5 @@
 import os
+import asyncio
 import logging
 import traceback
 from fastapi import APIRouter, Header, HTTPException, Depends, Request, status
@@ -13,6 +14,15 @@ from app.scheduler_tasks import (
 logger = logging.getLogger(__name__)
 
 WORKER_SECRET = os.getenv("WORKER_SECRET", os.getenv("CRON_SECRET", "default_secret_for_local_testing"))
+
+# Issue #351: keep the task inside the Cloud Run request budget (300s) so a slow
+# station cannot cause a gateway timeout and a Cloud Tasks retry storm.
+WORKER_TASK_TIMEOUT_SECONDS = float(os.getenv("WORKER_TASK_TIMEOUT_SECONDS", "55"))
+
+# Issue #369: /worker/fetch-tmd-radar fans out one Cloud Tasks task per station so
+# each request finishes well inside the Cloud Run budget. This guard applies to
+# the single-station task.
+RADAR_STATION_TIMEOUT_SECONDS = float(os.getenv("RADAR_STATION_TIMEOUT_SECONDS", "50"))
 
 async def verify_worker_secret(request: Request, x_worker_secret: str = Header(None)):
     if not x_worker_secret or x_worker_secret != WORKER_SECRET:
@@ -51,8 +61,14 @@ async def worker_check_rain():
     """Worker endpoint for predicting rain and sending alerts."""
     try:
         logger.info("Worker started: check-rain")
-        await check_rain_and_alert()
+        await asyncio.wait_for(check_rain_and_alert(), timeout=WORKER_TASK_TIMEOUT_SECONDS)
         return {"status": "ok"}
+    except asyncio.TimeoutError:
+        logger.warning(
+            f"Worker check-rain exceeded {WORKER_TASK_TIMEOUT_SECONDS}s; "
+            "returning skipped so Cloud Tasks does not retry the whole batch"
+        )
+        return {"status": "skipped", "reason": "timeout"}
     except Exception as e:
         logger.error(f"Worker failed check-rain: {e}\n{traceback.format_exc()}")
         # Return 200 to prevent Cloud Tasks from infinite retry storms for non-transient API errors
@@ -81,12 +97,102 @@ async def worker_check_disasters_infrequent():
         return {"status": "error", "message": str(e)}
 
 @router.post("/fetch-tmd-radar")
-async def worker_fetch_tmd_radar():
-    """Worker endpoint for fetching TMD radar."""
+async def worker_fetch_tmd_radar(request: Request):
+    """Fan out TMD radar fetching.
+
+    Without ``?station=`` this endpoint enqueues one Cloud Tasks task per station
+    and returns immediately (issue #369) — the old single request needed more than
+    the 55 s guard to poll all 12 stations, so nothing was ever persisted.
+
+    With ``?station=<code>`` it processes exactly that station and is what the
+    enqueued tasks call.
+    """
+    station = request.query_params.get("station")
+    if station:
+        return await _fetch_single_radar_station(station)
+    return await _fan_out_radar_fetch()
+
+
+async def _fetch_single_radar_station(station: str):
+    from app.scheduler_tasks import fetch_tmd_radar_station
+
     try:
-        logger.info("Worker started: fetch-tmd-radar")
-        await fetch_tmd_radar_routine()
-        return {"status": "ok"}
+        logger.info(f"Worker started: fetch-tmd-radar station={station}")
+        result = await asyncio.wait_for(
+            fetch_tmd_radar_station(station),
+            timeout=RADAR_STATION_TIMEOUT_SECONDS,
+        )
+        return {"status": "ok", "station": station, "result": result}
+    except asyncio.TimeoutError:
+        # Return 5xx so Cloud Tasks retries *this station only* (max 3 attempts).
+        logger.warning(
+            f"Worker fetch-tmd-radar station={station} exceeded "
+            f"{RADAR_STATION_TIMEOUT_SECONDS}s; asking Cloud Tasks to retry this station"
+        )
+        raise HTTPException(status_code=503, detail=f"station {station} timed out")
+    except Exception as e:
+        logger.error(f"Worker failed fetch-tmd-radar station={station}: {e}\n{traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"station {station} failed")
+
+
+async def _fan_out_radar_fetch():
+    from app.scheduler_tasks import get_radar_station_codes
+    from app.services.cloud_tasks import CloudTasksService
+
+    try:
+        stations = await asyncio.wait_for(get_radar_station_codes(), timeout=15)
+    except Exception as e:
+        logger.error(f"Could not load radar station list: {e}")
+        stations = []
+
+    if not stations:
+        # Nothing to fan out — fall back to the old inline batch so a broken
+        # registry does not silently stop radar updates.
+        return await _run_radar_batch_inline(fetch_tmd_radar_routine)
+
+    tasks_svc = CloudTasksService()
+    enqueue_results = await asyncio.gather(
+        *[tasks_svc.enqueue_task(f"worker/fetch-tmd-radar?station={s}", {}) for s in stations],
+        return_exceptions=True,
+    )
+
+    enqueued = [
+        s for s, res in zip(stations, enqueue_results)
+        if isinstance(res, str) and res
+    ]
+    failed = [
+        s for s, res in zip(stations, enqueue_results)
+        if not (isinstance(res, str) and res)
+    ]
+
+    if not enqueued:
+        # Cloud Tasks is not configured (local dev / tests): run inline as before.
+        logger.warning("Cloud Tasks unavailable — running radar batch inline")
+        return await _run_radar_batch_inline(fetch_tmd_radar_routine)
+
+    logger.info(
+        f"fetch-tmd-radar fan-out: enqueued {len(enqueued)} station tasks"
+        + (f", failed {failed}" if failed else "")
+    )
+    return {
+        "status": "ok",
+        "mode": "fanout",
+        "enqueued": len(enqueued),
+        "failed": failed,
+    }
+
+
+async def _run_radar_batch_inline(routine):
+    try:
+        logger.info("Worker started: fetch-tmd-radar (inline batch)")
+        result = await asyncio.wait_for(routine(), timeout=WORKER_TASK_TIMEOUT_SECONDS)
+        return {"status": "ok", "mode": "inline", "result": result}
+    except asyncio.TimeoutError:
+        logger.warning(
+            f"Worker fetch-tmd-radar exceeded {WORKER_TASK_TIMEOUT_SECONDS}s; "
+            "returning skipped so Cloud Tasks does not retry the whole batch"
+        )
+        return {"status": "skipped", "reason": "timeout"}
     except Exception as e:
         logger.error(f"Worker failed fetch-tmd-radar: {e}")
         return {"status": "error", "message": str(e)}

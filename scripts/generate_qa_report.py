@@ -12,7 +12,7 @@ def img_to_b64(path):
         return ""
 
 def build_report():
-    base = "/Users/oatrice/Software Project/FonMaYang/.worktrees/frontend-squad/scratch/qa_reports"
+    base = "/Users/yourname/Software Project/FonMaYang/.worktrees/frontend-squad/scratch/qa_reports"
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     
     suites = [
@@ -447,7 +447,7 @@ def build_report():
 </body>
 </html>"""
     
-    out_path = "/Users/oatrice/Software Project/FonMaYang/.worktrees/frontend-squad/scratch/qa_reports/production_qa_report.html"
+    out_path = "/Users/yourname/Software Project/FonMaYang/.worktrees/frontend-squad/scratch/qa_reports/production_qa_report.html"
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(html)
     print(f"✅ Professional QA Report generated: {out_path}")

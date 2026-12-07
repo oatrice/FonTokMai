@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from datetime import datetime
-from typing import Optional, Union
+from typing import Optional, Union, List
 from app.models import UserLocation
 
 class LocationRepository(ABC):
@@ -141,6 +141,16 @@ class LocationRepository(ABC):
         pass
 
     @abstractmethod
+    async def get_radar_frames(self, station_code: str) -> List[dict]:
+        """ดึงรายการ radar frames ที่มี timestamp และ verification status ของสถานี"""
+        pass
+
+    @abstractmethod
+    async def persist_radar_frames(self, station_code: str, frames: list) -> None:
+        """บันทึกข้อมูล radar frames ลงตาราง radar_frames"""
+        pass
+
+    @abstractmethod
     async def get_system_settings(self) -> dict:
         """ดึงข้อมูล System Settings จากฐานข้อมูล"""
         pass
@@ -211,5 +221,25 @@ class LocationRepository(ABC):
 
     @abstractmethod
     async def check_and_increment_vision_quota(self, limit: int = 1000) -> bool:
+        pass
+
+    @abstractmethod
+    async def persist_health_record(
+        self,
+        station_code: str,
+        polled_at: datetime,
+        latency_minutes: Optional[int],
+        status: str
+    ) -> None:
+        """บันทึกข้อมูลผลการตรวจสุขภาพสถานีเรดาร์ (online, delayed, offline)"""
+        pass
+
+    @abstractmethod
+    async def get_health_timeline(
+        self,
+        station_code: Optional[str] = None,
+        hours: int = 24
+    ) -> List[dict]:
+        """ดึงข้อมูลประวัติสุขภาพสถานีเรดาร์ย้อนหลัง N ชั่วโมง"""
         pass
 
