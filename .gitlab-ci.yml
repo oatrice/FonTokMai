@@ -21,6 +21,10 @@ stages:
 
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  # Reused /builds dir caused stale-repo and permission errors on the self-hosted runner
+  GIT_STRATEGY: clone
+  # Per-job clone path: a stale root-owned build dir on the Mac runner otherwise breaks checkout
+  GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_PROJECT_PATH/job-$CI_JOB_ID"
 
 
 cache:
@@ -189,6 +193,12 @@ deploy_cloud_run:
     - .telegram_notify
   script:
     - cd backend
+    - |
+      MIN=$(grep -E '^CLOUD_RUN_MIN_INSTANCES=' deploy/cloudrun.env | cut -d= -f2 | tr -d '"' || true)
+      if [ "${MIN:-0}" != "0" ] && [ "${ALLOW_MIN_INSTANCES:-0}" != "1" ]; then
+        echo "❌ Cost guard: CLOUD_RUN_MIN_INSTANCES=${MIN}. Idle instances bill 24/7; set ALLOW_MIN_INSTANCES=1 (owner approval) to override."
+        exit 1
+      fi
     - chmod +x deploy/deploy_cloudrun.sh
     - ./deploy/deploy_cloudrun.sh
     - |
