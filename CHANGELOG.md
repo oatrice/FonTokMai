@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.4] - 2026-12-07
+
+### Added
+- **Radar trial auto-stop (`RADAR_TRIAL_UNTIL`)**: `/cron/fetch-tmd-radar` and `/cron/check-rain` return `skipped` before enqueuing once the configured date passes, so no TMD download, snapshot upload, or external call happens; the two radar Cloud Scheduler jobs are paused best-effort (once an hour) and Telegram warns 24 h ahead and on expiry. Empty value = no expiry.
+
+### Changed
+- Radar cron cadence halved: `fetch-radar` every 30 min at `:05/:35` (96 → 48 runs/day) and `check-rain` every 30 min (72 → 48), 168 → 96 runs/day total.
+
 ## [0.81.3] - 2026-12-03
 
 ### Fixed
