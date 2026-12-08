@@ -1,0 +1,56 @@
+name: Sync dev from GitLab
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: sync-dev-from-gitlab
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync-dev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout GitHub dev
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Pull GitLab dev and fast-forward GitHub dev
+        env:
+          GITLAB_SYNC_TOKEN: ${{ secrets.GITLAB_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # GitLab is the source of truth. Only dev is synced: never main,
+          # staging, tags, or any other branch.
+          git remote add gitlab "https://oauth2:${GITLAB_SYNC_TOKEN}@gitlab.com/oatricedev/FonMaYang.git"
+          git fetch --no-tags gitlab dev
+
+          OLD_SHA="$(git rev-parse HEAD)"
+          NEW_SHA="$(git rev-parse gitlab/dev)"
+          echo "GitHub dev: $OLD_SHA"
+          echo "GitLab dev: $NEW_SHA"
+
+          if [ "$OLD_SHA" = "$NEW_SHA" ]; then
+            echo "dev is already in sync; nothing to push."
+          else
+            git push --force-with-lease origin "$NEW_SHA:refs/heads/dev"
+            echo "Pushed GitLab dev to GitHub dev: $NEW_SHA"
+          fi
+
+          {
+            echo "### dev sync"
+            echo "- old: \`$OLD_SHA\`"
+            echo "- new: \`$NEW_SHA\`"
+            echo "- changed: $([ "$OLD_SHA" = "$NEW_SHA" ] && echo no || echo yes)"
+          } >> "$GITHUB_STEP_SUMMARY"
