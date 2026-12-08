@@ -298,6 +298,10 @@ jobs:
       - name: Install Dependencies
         run: cd frontend && npm ci
 
+      # playwright.config.ts starts `next start` in CI, which needs a build.
+      - name: Build Frontend for E2E
+        run: cd frontend && npm run build
+
       - name: Install Playwright Browsers
         run: cd frontend && npx playwright install --with-deps chromium
 
