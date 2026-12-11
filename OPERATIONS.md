@@ -305,6 +305,13 @@ flowchart TD
     API -->|5. UPSERT Station Data| Neon
 ```
 
+### Retiring and reactivating a station (#382)
+
+- Retiring keeps the row forever: `is_active=0` plus `retired_at`, `retired_reason`, and `last_data_at`.
+- Default APIs and the admin UI show active stations only. For history use `?include_inactive=true` or `GET /api/v1/admin/radar/stations/{code}`.
+- Reactivate by setting `is_active=1` in the DB. No code change and no new row; the retirement fields stay as history.
+- `kkn120` was retired on 2026-12-11 because its TMD feed has had no data since 2023-04-22.
+
 ---
 
 ## 10. Admin Dashboard Authentication

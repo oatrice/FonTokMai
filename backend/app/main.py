@@ -54,6 +54,10 @@ RADAR_STATIONS_SCHEMA_COLUMNS = (
     ("az_offset_lng",   "FLOAT"),
     ("az_scale_lat",    "FLOAT"),
     ("az_scale_lng",    "FLOAT"),
+    # #382: retirement history. Nullable so existing rows and older code keep working.
+    ("retired_at",      "TIMESTAMP"),
+    ("retired_reason",  "TEXT"),
+    ("last_data_at",    "TIMESTAMP"),
 )
 
 
@@ -194,6 +198,34 @@ def ensure_schema_migrations(connection):
                 )
             )
             existing_columns.add(column_name)
+
+    if inspector.has_table("radar_stations"):
+        # #382: one-time retirement of kkn120 (keep the row for history).
+        # Guarded by retired_at IS NULL so a later reactivation (is_active = 1)
+        # is never undone by an app restart.
+        connection.execute(
+            text(
+                """
+                UPDATE radar_stations
+                   SET is_active = 0,
+                       retired_at = COALESCE(retired_at, :retired_at),
+                       retired_reason = COALESCE(retired_reason, :reason),
+                       last_data_at = COALESCE(last_data_at, :last_data_at)
+                 WHERE code = :code
+                   AND retired_at IS NULL
+                """
+            ),
+            {
+                "code": "kkn120",
+                "retired_at": "2026-12-11 00:00:00",
+                "last_data_at": "2023-04-22 15:50:05",
+                "reason": (
+                    "Retired by owner decision in #382: TMD feed has no data since "
+                    "2023-04-22 and the UI hid the station with a hardcoded filter. "
+                    "Row kept for history; set is_active=1 to reactivate."
+                ),
+            },
+        )
 
     if inspector.has_table("system_usage_events"):
         existing_indexes = {idx["name"] for idx in inspector.get_indexes("system_usage_events")}

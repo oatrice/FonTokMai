@@ -15,11 +15,26 @@ router = APIRouter(
     tags=["radar"]
 )
 
+
+def _iso(value):
+    """Serialize an optional datetime without failing on SQLite strings."""
+    return value.isoformat() if hasattr(value, "isoformat") else (value or None)
+
+
 @router.get("/stations")
-async def get_radar_stations():
+async def get_radar_stations(
+    include_inactive: bool = Query(
+        False,
+        description="Include retired/inactive stations for archive and admin queries.",
+    ),
+):
     """
-    Get operational status and metadata for all Thailand rain radar stations (13 stations).
-    Status is computed accurately based on the latest frame/cache timestamp stored in DB.
+    Get operational status and metadata for Thailand rain radar stations.
+
+    By default only active stations are returned (retired stations such as kkn120
+    are excluded from Total/Online). Pass include_inactive=true to search the
+    archive, which also returns retirement metadata (retired_at, retired_reason,
+    last_data_at). Status is computed from the latest frame/cache timestamp in DB.
     """
     now = datetime.now(timezone.utc)
     station_statuses = []
@@ -29,7 +44,11 @@ async def get_radar_stations():
         async with AsyncSessionLocal() as session:
             all_stations = await radar_registry.get_all_stations(session)
             repo_sql = RadarStationRepository(session)
-            db_models = await repo_sql.get_all_stations()
+            db_models = (
+                await repo_sql.get_all_stations()
+                if include_inactive
+                else await repo_sql.get_active_stations()
+            )
             active_map = {m.code: bool(m.is_active) for m in db_models}
             if db_models:
                 stations_dict = {m.code: m for m in db_models}
@@ -99,6 +118,10 @@ async def get_radar_stations():
                     "latency_minutes": round(latency_min, 1),
                     "image_url": station.static_image_url,
                     "loop_url": station.loop_page_url,
+                    # Retirement history (#382). Null for active stations.
+                    "retired_at": _iso(getattr(station, "retired_at", None)),
+                    "retired_reason": getattr(station, "retired_reason", None),
+                    "last_data_at": _iso(getattr(station, "last_data_at", None)),
                 })
     except Exception as ex:
         logger.error(f"Error fetching radar stations: {ex}")
