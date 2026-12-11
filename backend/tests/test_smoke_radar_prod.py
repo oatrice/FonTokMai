@@ -62,6 +62,20 @@ def test_smoke_fails_on_db_unavailable_and_wrong_count():
     assert results["public stations"] is False
 
 
+def test_main_prefers_cron_secret_over_prod(monkeypatch):
+    seen = {}
+    monkeypatch.setenv("CRON_SECRET", "from-cron")
+    monkeypatch.setenv("CRON_SECRET_PROD", "from-prod")
+
+    def fake_run_checks(base_url, secret, expect_stations=12, opener=None, timeout=20):
+        seen["secret"] = secret
+        return [("health", True, "HTTP 200")]
+
+    monkeypatch.setattr(smoke, "run_checks", fake_run_checks)
+    assert smoke.main([]) == 0
+    assert seen["secret"] == "from-cron"
+
+
 def test_smoke_fails_on_admin_401():
     base = "https://example.test"
     routes = {
