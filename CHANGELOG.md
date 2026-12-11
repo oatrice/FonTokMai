@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.7] - 2026-12-11
+
+### Fixed
+- **#382 retirement migration on Postgres**: bind real datetimes for the TIMESTAMP columns and run the data update inside a savepoint, so a failed update can never roll back the added columns and break every radar station query.
+
+
 ## [0.81.6] - 2026-12-11
 
 ### Fixed
