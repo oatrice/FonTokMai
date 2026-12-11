@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.9] - 2026-12-11
+
+### Fixed
+- **Radar smoke secret precedence**: the post-deploy smoke check now prefers `CRON_SECRET` (the value `deploy_cloudrun.sh` sets on Cloud Run) over `CRON_SECRET_PROD`, whose current CI value diverges and caused a false 401. Unifying the two variables remains phase 2 of #381.
+
+
 ## [0.81.8] - 2026-12-11
 
 ### Added

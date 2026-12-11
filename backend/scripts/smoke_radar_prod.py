@@ -4,7 +4,9 @@
 Read-only: checks health, the public stations list (expected active count, no
 "DB unavailable" partial payload), and that the admin stations endpoint does
 not reject the cron secret with 401. The secret is read from the environment
-(CRON_SECRET_PROD, then CRON_SECRET) and never printed.
+(CRON_SECRET, then CRON_SECRET_PROD) and never printed. CRON_SECRET comes
+first because deploy_cloudrun.sh sets the Cloud Run CRON_SECRET from it; the
+two variables are unified in phase 2 (#381).
 
 Exit code 0 = all checks passed, 1 = at least one failed.
 In CI this runs in a report-only job (allow_failure) for the first rounds;
@@ -83,7 +85,7 @@ def main(argv=None):
     parser.add_argument("--timeout", type=int, default=20)
     args = parser.parse_args(argv)
 
-    secret = os.getenv("CRON_SECRET_PROD") or os.getenv("CRON_SECRET") or ""
+    secret = os.getenv("CRON_SECRET") or os.getenv("CRON_SECRET_PROD") or ""
     results = run_checks(args.base_url, secret, args.expect_stations, timeout=args.timeout)
     failed = [name for name, ok, _ in results if not ok]
     if failed:
