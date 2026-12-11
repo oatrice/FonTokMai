@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.6] - 2026-12-11
+
+### Fixed
+- **Radar test isolation**: the #382 station test now invalidates the radar registry cache after cleanup, so later TMD radar e2e tests no longer see temporary test stations and fail with "Location out of bounds".
+
+
 ## [0.81.5] - 2026-12-11
 
 ### Fixed
