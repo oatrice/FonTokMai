@@ -54,6 +54,64 @@ def test_get_radar_stations_extracts_frame_timestamps():
     assert stations["skn240"]["code"] == "skn240"
 
 
+def test_retired_station_hidden_by_default_and_searchable():
+    import asyncio
+    from datetime import datetime
+    from sqlalchemy import delete
+    from app.database import AsyncSessionLocal
+    from app.models import RadarStationModel
+
+    def station(code: str, is_active: int) -> RadarStationModel:
+        return RadarStationModel(
+            code=code,
+            name=code,
+            static_image_url="https://example.com/radar.jpg",
+            center_lat=13.0,
+            center_lng=100.0,
+            radius_km=240.0,
+            lat_max=14.0,
+            lng_min=99.0,
+            lat_min=12.0,
+            lng_max=101.0,
+            is_active=is_active,
+        )
+
+    async def seed():
+        async with AsyncSessionLocal() as db:
+            db.add(station("t_active_382", 1))
+            retired = station("t_retired_382", 0)
+            retired.retired_at = datetime(2026, 12, 11)
+            retired.retired_reason = "retired for test"
+            retired.last_data_at = datetime(2023, 4, 22, 15, 50, 5)
+            db.add(retired)
+            await db.commit()
+
+    async def cleanup():
+        async with AsyncSessionLocal() as db:
+            await db.execute(
+                delete(RadarStationModel).where(
+                    RadarStationModel.code.in_(["t_active_382", "t_retired_382"])
+                )
+            )
+            await db.commit()
+
+    asyncio.run(seed())
+    try:
+        default_codes = {s["code"] for s in client.get("/api/v1/radar/stations").json()["stations"]}
+        assert "t_active_382" in default_codes
+        assert "t_retired_382" not in default_codes
+
+        archive = {
+            s["code"]: s
+            for s in client.get("/api/v1/radar/stations?include_inactive=true").json()["stations"]
+        }
+        assert archive["t_retired_382"]["is_active"] is False
+        assert archive["t_retired_382"]["retired_reason"] == "retired for test"
+        assert archive["t_retired_382"]["last_data_at"]
+    finally:
+        asyncio.run(cleanup())
+
+
 def test_get_radar_frames_endpoint_success():
     from app.dependencies import get_repo_context
     import asyncio

@@ -47,6 +47,7 @@ def compute_status(latency_min: Optional[int]) -> str:
 @router.get("/health-timeline")
 async def get_radar_health_timeline(
     station_code: Optional[str] = Query(None, description="Filter for specific radar station code"),
+    include_inactive: bool = Query(False, description="Include retired/inactive stations (archive view)."),
     db: AsyncSession = Depends(get_async_db),
     repo: LocationRepository = Depends(get_location_repo),
 ) -> Dict[str, Any]:
@@ -65,11 +66,13 @@ async def get_radar_health_timeline(
     stations_list = []
     try:
         repo_sql = RadarStationRepository(db)
-        db_stations = await repo_sql.get_all_stations()
+        db_stations = (
+            await repo_sql.get_all_stations()
+            if include_inactive or station_code
+            else await repo_sql.get_active_stations()
+        )
         if db_stations:
             for s in db_stations:
-                if not station_code and s.code == "kkn120":
-                    continue
                 if not station_code or s.code == station_code:
                     stations_list.append({"code": s.code, "name": s.name})
     except Exception as e:
@@ -79,8 +82,6 @@ async def get_radar_health_timeline(
         # Fallback to known presets
         for preset in KNOWN_TMD_RADAR_PRESETS:
             code = preset["code"]
-            if not station_code and code == "kkn120":
-                continue
             if not station_code or code == station_code:
                 stations_list.append({"code": code, "name": preset.get("name", code)})
 

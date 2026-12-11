@@ -6,7 +6,7 @@ import httpx
 import logging
 import requests
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from app.core.admin_auth import require_admin_secret
@@ -305,7 +305,13 @@ async def seed_radar_stations_to_db(db=Depends(get_async_db)):
     return {"status": "ok", "message": f"Successfully synced DB to {count} validated radar stations."}
 
 @router.get("/stations")
-async def list_radar_stations(db=Depends(get_async_db)):
+async def list_radar_stations(
+    include_inactive: bool = Query(
+        False,
+        description="Include retired/inactive stations (archive view).",
+    ),
+    db=Depends(get_async_db),
+):
     try:
         from app.database import engine, Base
         import app.models
@@ -313,7 +319,11 @@ async def list_radar_stations(db=Depends(get_async_db)):
             await conn.run_sync(Base.metadata.create_all)
 
         repo = RadarStationRepository(db)
-        stations = await repo.get_all_stations()
+        stations = (
+            await repo.get_all_stations()
+            if include_inactive
+            else await repo.get_active_stations()
+        )
         if stations:
             return [_station_to_dict(s) for s in stations]
     except Exception as e:
@@ -379,6 +389,10 @@ def _station_to_dict(s) -> dict:
         "projection_type": getattr(s, "projection_type", "azimuthal"),
         "is_active": bool(s.is_active),
         "updated_at": s.updated_at.isoformat() if s.updated_at else None,
+        # Retirement history (#382): kept after the station is reactivated.
+        "retired_at": s.retired_at.isoformat() if getattr(s, "retired_at", None) else None,
+        "retired_reason": getattr(s, "retired_reason", None),
+        "last_data_at": s.last_data_at.isoformat() if getattr(s, "last_data_at", None) else None,
         # QuadCalibrationOffset — Rectangle overlay mode; default to identity if not set
         "calibration": {
             "offset_lat": s.quad_offset_lat if s.quad_offset_lat is not None else 0.0,
