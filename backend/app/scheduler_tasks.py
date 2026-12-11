@@ -629,9 +629,16 @@ async def fetch_tmd_radar_station(station: str) -> dict:
 
 async def fetch_tmd_radar_routine(stations: Optional[list[str]] = None):
     """Run frequently (e.g., every 5 mins) to fetch and cache TMD Radar images to Firebase Storage and Firestore.
-    
+
     Processes all stations in PARALLEL using asyncio.gather for improved performance.
     Pass ``stations`` to limit the run to specific station codes.
+
+    ``succeeded`` counts only stations that stored a new frame. Stations skipped
+    because the cache is still fresh or the TMD image is unchanged are neither
+    succeeded nor failed; they are reported in ``skipped`` and per station in
+    ``station_details`` with reason ``fresh``/``unchanged`` (#383). The legacy
+    ``stations`` map (``ok`` / ``error: ...``) is kept unchanged for existing
+    consumers.
     """
     logger.info("Starting TMD Radar Cache Phase...")
     import time
@@ -656,25 +663,60 @@ async def fetch_tmd_radar_routine(stations: Optional[list[str]] = None):
     )
 
     stations_status: dict[str, str] = {}
+    station_details: dict[str, dict] = {}
     for station, res in zip(stations_to_update, station_results):
         if isinstance(res, Exception):
             logger.error(f"Unhandled exception in station task for {station}: {res}")
             errors += 1
             stations_status[station] = f"error: {res}"
+            station_details[station] = {
+                "status": "error",
+                "reason": "error",
+                "updated": False,
+                "error": str(res),
+                "last_frame_timestamp": None,
+            }
         elif isinstance(res, dict):
             if res.get("updated"):
                 stations_updated += 1
             if res.get("error"):
                 errors += 1
                 stations_status[station] = f"error: {res.get('error')}"
+                reason = "error"
             else:
                 stations_status[station] = "ok"
+                if res.get("updated"):
+                    reason = res.get("reason") or "updated"
+                else:
+                    reason = res.get("reason") or "unchanged"
+            station_details[station] = {
+                "status": "error" if res.get("error") else "ok",
+                "reason": reason,
+                "updated": bool(res.get("updated")),
+                "error": res.get("error"),
+                "last_frame_timestamp": res.get("last_frame_timestamp"),
+            }
         else:
             stations_status[station] = "ok"
+            station_details[station] = {
+                "status": "ok",
+                "reason": "unchanged",
+                "updated": False,
+                "error": None,
+                "last_frame_timestamp": None,
+            }
+
+    skipped = len(stations_to_update) - stations_updated - errors
+    reason_counts: dict[str, int] = {}
+    for detail in station_details.values():
+        reason_counts[detail["reason"]] = reason_counts.get(detail["reason"], 0) + 1
 
     # Record Metrics
     duration_s = time.time() - start_time
-    logger.info(f"TMD Radar Cache Phase complete: {stations_updated}/{len(stations_to_update)} stations, {duration_s:.1f}s")
+    logger.info(
+        f"TMD Radar Cache Phase complete: {stations_updated}/{len(stations_to_update)} stations, "
+        f"{duration_s:.1f}s, skipped={skipped}, reasons={reason_counts}"
+    )
     try:
         async with get_repo_context() as repo:
             metrics_svc = MetricsService(repo)
@@ -691,8 +733,10 @@ async def fetch_tmd_radar_routine(stations: Optional[list[str]] = None):
         "total": len(stations_to_update),
         "succeeded": stations_updated,
         "failed": errors,
+        "skipped": skipped,
         "duration_s": round(duration_s, 2),
         "stations": stations_status,
+        "station_details": station_details,
     }
 
 

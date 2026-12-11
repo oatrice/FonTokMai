@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.8] - 2026-12-11
+
+### Added
+- **Per-station sync reasons (#383)**: the radar sync summary now includes `skipped` and `station_details` with `reason` (`updated`/`fresh`/`unchanged`/`error`), `updated`, `error`, and `last_frame_timestamp` per station. The legacy `stations` map (`ok` / `error: ...`) is unchanged, and `succeeded` still counts only stations that stored a new frame.
+- **Report-only post-deploy smoke check**: `backend/scripts/smoke_radar_prod.py` checks health, the public stations list (12 active stations, no DB-unavailable payload), and that the admin endpoint does not return 401. Runs in CI as an allow-failure job on `main` until the owner decides to make it blocking.
+
+
 ## [0.81.7] - 2026-12-11
 
 ### Fixed

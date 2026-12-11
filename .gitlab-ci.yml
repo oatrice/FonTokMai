@@ -234,6 +234,20 @@ deploy_cloud_run:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "dev"
       when: manual
 
+smoke_radar_prod:
+  # Report-only for the first rounds (#383): warns in the pipeline log but does
+  # not block deploy. Make blocking only after the owner reviews the results.
+  stage: deploy
+  image: python:3.11-slim
+  allow_failure: true
+  needs:
+    - job: deploy_cloud_run
+      optional: true
+  script:
+    - python3 backend/scripts/smoke_radar_prod.py --expect-stations 12
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
 unit_tests:
   stage: test
   image: python:3.11-slim
