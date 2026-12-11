@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.5] - 2026-12-11
+
+### Fixed
+- **Radar station retirement (#382)**: `kkn120` is retired in the DB (`is_active=0` with `retired_at`, `retired_reason`, `last_data_at`) instead of being hidden by a hardcoded frontend filter. Default public/admin APIs and the admin UI now show the 12 active stations, while `?include_inactive=true` keeps the history searchable. Reactivate by setting `is_active=1` only, with no code change or new row.
+
+
 ## [0.81.4] - 2026-12-07
 
 ### Added
