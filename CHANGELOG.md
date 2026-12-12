@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.10] - 2026-12-12
+
+### Added
+- **Admin sync reasons on the radar page (#383)**: after a live sync, the summary banner now breaks down per-station reasons (`updated`/`fresh`/`unchanged`/`error`) with each station's last frame time, from the existing `station_details` sync payload. No backend or sync behavior change.
+
+
 ## [0.81.9] - 2026-12-11
 
 ### Fixed
