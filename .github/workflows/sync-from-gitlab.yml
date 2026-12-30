@@ -1,0 +1,70 @@
+name: Sync dev from GitLab
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: sync-dev-from-gitlab
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync-dev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout GitHub dev
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Prepare deploy key
+        env:
+          DEPLOY_KEY_SYNC: ${{ secrets.DEPLOY_KEY_SYNC }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY_SYNC" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -t rsa,ecdsa,ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Pull GitLab dev and fast-forward GitHub dev
+        env:
+          GITLAB_SYNC_TOKEN: ${{ secrets.GITLAB_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # GitLab is the source of truth. Only dev is synced: never main,
+          # staging, tags, or any other branch.
+          git remote add gitlab "https://oauth2:${GITLAB_SYNC_TOKEN}@gitlab.com/oatricedev/FonMaYang.git"
+          git remote add ghssh "git@github.com:oatrice/FonTokMai.git"
+          git fetch --no-tags gitlab dev
+
+          OLD_SHA="$(git rev-parse HEAD)"
+          NEW_SHA="$(git rev-parse gitlab/dev)"
+          echo "GitHub dev: $OLD_SHA"
+          echo "GitLab dev: $NEW_SHA"
+
+          if [ "$OLD_SHA" = "$NEW_SHA" ]; then
+            echo "dev is already in sync; nothing to push."
+          else
+            # Push with the deploy key, not GITHUB_TOKEN: pushes made with
+            # GITHUB_TOKEN do not trigger other workflows, so the pipeline
+            # would never start on the new commit.
+            git push --force-with-lease=refs/heads/dev:"$OLD_SHA" ghssh "$NEW_SHA:refs/heads/dev"
+            echo "Pushed GitLab dev to GitHub dev: $NEW_SHA"
+          fi
+
+          {
+            echo "### dev sync"
+            echo "- old: \`$OLD_SHA\`"
+            echo "- new: \`$NEW_SHA\`"
+            echo "- changed: $([ "$OLD_SHA" = "$NEW_SHA" ] && echo no || echo yes)"
+          } >> "$GITHUB_STEP_SUMMARY"

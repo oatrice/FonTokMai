@@ -34,6 +34,7 @@ export default function RainAlertHistoryPage() {
   const [stationFilter, setStationFilter] = useState("");
   const [days, setDays] = useState(30);
   const [preview, setPreview] = useState<RainAlertLogItem | null>(null);
+  const [previewError, setPreviewError] = useState(false);
 
   const fetchItems = useCallback(async (): Promise<RainAlertLogItem[]> => {
     const params = new URLSearchParams({ days: String(days), limit: "200" });
@@ -189,7 +190,10 @@ export default function RainAlertHistoryPage() {
                     <td className="px-4 py-3">
                       {item.snapshot_url ? (
                         <button
-                          onClick={() => setPreview(item)}
+                          onClick={() => {
+                            setPreviewError(false);
+                            setPreview(item);
+                          }}
                           className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-200 hover:bg-sky-500/20"
                         >
                           ดูภาพ
@@ -238,11 +242,12 @@ export default function RainAlertHistoryPage() {
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
-            {preview.snapshot_url ? (
+            {preview.snapshot_url && !previewError ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={preview.snapshot_url}
                 alt={`ภาพเรดาร์ ${preview.station_id}`}
+                onError={() => setPreviewError(true)}
                 className="mt-4 w-full rounded-xl border border-white/10 bg-black/40"
               />
             ) : (

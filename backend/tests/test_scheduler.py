@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 
 from app.scheduler_tasks import (
+    ALERT_BLOCKED_ENDPOINTS,
     check_rain_and_alert,
     check_disasters_frequent_routine,
     check_disasters_infrequent_routine,
@@ -73,7 +74,12 @@ async def test_check_rain_and_alert_rain_incoming(
 
     # Assertions
     mock_repo.get_active_locations.assert_called_once()
-    mock_wm_instance.predict_rain.assert_called_once_with(13.0, 100.0, mock_state=None, location_name="home")
+    mock_wm_instance.predict_rain.assert_called_once_with(
+        13.0, 100.0,
+        mock_state=None,
+        location_name="home",
+        excluded_endpoints=ALERT_BLOCKED_ENDPOINTS,
+    )
     
     mock_send_msg.assert_called_once()
     call_args, call_kwargs = mock_send_msg.call_args
@@ -298,7 +304,8 @@ async def test_check_rain_and_alert_all_clear(
         "predictions": [
             {"time": base_time.isoformat(), "rain": 0.0}
         ],
-        "max_rain": 0.0
+        "max_rain": 0.0,
+        "endpoint": "tomorrow",
     })
 
     # Execute
@@ -312,6 +319,53 @@ async def test_check_rain_and_alert_all_clear(
     mock_repo.update_last_alerted.assert_called_once()
     call_args, call_kwargs = mock_repo.update_last_alerted.call_args
     assert call_kwargs.get("max_rain") == 0.0
+
+
+@pytest.mark.asyncio
+@patch("app.scheduler_tasks.send_telegram_message", new_callable=AsyncMock)
+@patch("app.scheduler_tasks.WeatherManager")
+@patch("app.scheduler_tasks.get_repo_context")
+@patch("app.scheduler_tasks.fetch_tmd_radar_routine", new_callable=AsyncMock)
+@patch("app.scheduler_tasks.MetricsService")
+async def test_check_rain_and_alert_does_not_send_all_clear_on_provider_error(
+    mock_metrics,
+    mock_tmd_radar,
+    mock_get_repo_context,
+    mock_weather_mgr_cls,
+    mock_send_msg
+):
+    """A failed/skipped provider must not look like clear weather (#27)."""
+    mock_repo = AsyncMock()
+    mock_metrics.return_value = AsyncMock()
+
+    @asynccontextmanager
+    async def mock_context():
+        yield mock_repo
+    mock_get_repo_context.side_effect = mock_context
+
+    loc1 = UserLocation(
+        chat_id=123,
+        name="home",
+        latitude=13.0,
+        longitude=100.0,
+        last_alerted_at=datetime.now() - timedelta(minutes=30),
+        last_alert_max_rain=2.0
+    )
+    mock_repo.get_active_locations.return_value = [loc1]
+    mock_repo.get_mock_state.return_value = None
+
+    mock_wm_instance = mock_weather_mgr_cls.return_value
+    mock_wm_instance.predict_rain = AsyncMock(return_value={
+        "predictions": [],
+        "max_rain": 0.0,
+        "endpoint": "error",
+    })
+
+    await check_rain_and_alert()
+
+    mock_send_msg.assert_not_called()
+    mock_repo.update_last_alerted.assert_not_called()
+
 
 @pytest.mark.asyncio
 @patch("app.scheduler_tasks.send_telegram_message", new_callable=AsyncMock)

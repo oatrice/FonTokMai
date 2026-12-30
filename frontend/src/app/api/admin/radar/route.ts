@@ -43,22 +43,9 @@ export async function GET(request: NextRequest) {
     console.error("❌ [API Proxy /api/admin/radar] Backend error:", e);
   }
 
-  // Resilient fallback stations for admin viewer (13 stations)
+  // Resilient fallback stations for admin viewer (12 stations; kkn120 retired in DB, #382)
   return NextResponse.json({
     stations: [
-      {
-        code: "kkn120",
-        name: "Khon Kaen (120km) / ขอนแก่น",
-        center_lat: 16.43,
-        center_lng: 102.83,
-        radius_km: 120,
-        status: "delayed",
-        is_active: true,
-        latency_minutes: 5.0,
-        last_frame_timestamp: new Date(Date.now() - 5 * 60000).toISOString(),
-        image_url: "https://weather.tmd.go.th/kkn/kkn120_latest.gif",
-        loop_url: "https://weather.tmd.go.th/kknLoop.php",
-      },
       {
         code: "kkn240",
         name: "Khon Kaen (240km) / ขอนแก่น",

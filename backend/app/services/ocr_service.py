@@ -207,7 +207,7 @@ class OCRService:
             }
             from app.dependencies import get_http_client
             client = get_http_client()
-            response = await client.post(url, data=payload, files=files, timeout=10.0)
+            response = await client.post(url, data=payload, files=files, timeout=6.0)
 
             # Check for HTTP 429 Too Many Requests (Rate limit / Quota exhausted)
             if response.status_code == 429:
@@ -350,6 +350,19 @@ class OCRService:
                 # both representations so a mis-assumption is immediately visible.
                 dt_utc = datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
                 ts     = int(dt_utc.timestamp())
+
+                # Reject readings in the future: a misread year (e.g. 2036 for 2026,
+                # issue #370) poisons the station cache and reports the station as
+                # online forever. Returning None lets the caller fall back to the
+                # page timestamp instead of storing a bogus date.
+                now_ts = int(datetime.now(timezone.utc).timestamp())
+                if ts > now_ts + 86400:
+                    logger.warning(
+                        f"[OCR] Ignoring future timestamp {dt_utc.isoformat()} "
+                        f"(read from {text[:60]!r})"
+                    )
+                    return None
+
                 if _debug_hash:
                     BKK = ZoneInfo("Asia/Bangkok")
                     bkk_str = datetime.fromtimestamp(ts, BKK).strftime("%Y-%m-%d %H:%M:%S")

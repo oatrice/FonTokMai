@@ -23,7 +23,8 @@ def reset_balance(balance_thb: float = 5140.0):
             conn.commit()
             conn.close()
 
-def send_stripe_webhook(secret="whsec_650bb99cccd0e13b302dd78e415ff759cda70f28a840607ca72351aeb8b76647", amount=2500):
+def send_stripe_webhook(secret=None, amount=2500):
+    secret = secret or os.environ.get("STRIPE_WEBHOOK_SECRET", "whsec_test_placeholder")
     payload = json.dumps({
         "id": "evt_test_suite4_auto_refresh",
         "object": "event",

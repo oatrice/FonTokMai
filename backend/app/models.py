@@ -242,6 +242,12 @@ class RadarStationModel(Base):
     created_at = Column(DateTime, nullable=True)
     updated_at = Column(DateTime, nullable=True)
 
+    # Retirement record (#382). Keep the row forever; never hard-delete a station.
+    # Reactivating is only `is_active = 1`; these fields stay as history.
+    retired_at = Column(DateTime, nullable=True)
+    retired_reason = Column(Text, nullable=True)
+    last_data_at = Column(DateTime, nullable=True)
+
     # QuadCalibrationOffset — Rectangle overlay mode (web fine-tune)
     # Also used by Android KMP for bitmap crop alignment.
     # offset = shift, scale = stretch. Identity: offset=0, scale=1.

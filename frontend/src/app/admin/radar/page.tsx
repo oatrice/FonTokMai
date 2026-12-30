@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { GlassNavbar } from "@/components/GlassNavbar";
 import { RadarCoverageMap, DEFAULT_STATIONS, RadarStationCoverage } from "@/components/RadarCoverageMap";
@@ -851,10 +851,10 @@ export default function AdminRadarPage() {
     };
   };
 
-  // Filtered stations for display (hiding kkn120 from primary views as requested)
-  const displayStations = useMemo(() => stations.filter((s) => s.code !== "kkn120"), [stations]);
-  const displayStatuses = useMemo(() => stationStatuses.filter((s) => s.code !== "kkn120"), [stationStatuses]);
-  const displayTimelines = useMemo(() => timelines.filter((tl) => tl.code !== "kkn120"), [timelines]);
+  // The API already excludes retired stations (is_active=0 in DB); never hide by station code here.
+  const displayStations = stations;
+  const displayStatuses = stationStatuses;
+  const displayTimelines = timelines;
 
   // KPI Metrics (based on primary nationwide stations)
   const onlineCount = displayStatuses.filter((st) => st.status === "online").length;
@@ -882,7 +882,7 @@ export default function AdminRadarPage() {
               TMD Radar Administration & Live Operations
             </h1>
             <p className="mt-1 text-sm text-slate-400">
-              ระบบตรวจสอบสถานะความพร้อมและปรับแต่งขอบเขตสถานีเรดาร์ตรวจอากาศทั่วประเทศ ({stations.filter((s) => s.code !== "kkn120").length || 14} สถานี)
+              ระบบตรวจสอบสถานะความพร้อมและปรับแต่งขอบเขตสถานีเรดาร์ตรวจอากาศทั่วประเทศ ({displayStations.length} สถานี)
             </p>
           </div>
 
@@ -920,7 +920,7 @@ export default function AdminRadarPage() {
                 disabled={loading}
                 className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-xl transition-all"
               >
-                📦 นำเข้า 14 สถานีตั้งต้นเข้า Neon DB
+                📦 นำเข้า สถานีตั้งต้นเข้า Neon DB
               </button>
             )}
           </div>
@@ -995,7 +995,7 @@ export default function AdminRadarPage() {
               {tableLoading ? (
                 <div className="h-8 w-12 bg-slate-800 rounded my-0.5 animate-pulse" />
               ) : (
-                displayStations.length || 14
+                displayStations.length
               )}
             </div>
           </div>
@@ -1189,7 +1189,7 @@ export default function AdminRadarPage() {
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
-                <span>{stations.filter((s) => s.code !== "kkn120").length || 14} สถานีเรดาร์ (Coverage)</span>
+                <span>{displayStations.length} สถานีเรดาร์ (Coverage)</span>
               </button>
               <button
                 onClick={() => setMapDisplayTab("trajectory")}
@@ -1210,7 +1210,6 @@ export default function AdminRadarPage() {
               isLoading={tableLoading}
               stations={
                 (stations.length > 0 ? stations : DEFAULT_STATIONS)
-                  .filter((s) => s.code !== "kkn120")
                   .map((s) => {
                     const stStatus = stationStatuses.find(st => st.code === s.code);
                     return {
@@ -1247,7 +1246,6 @@ export default function AdminRadarPage() {
             <RadarCloudMap
               stations={
                 (stations.length > 0 ? stations : DEFAULT_STATIONS)
-                  .filter((s) => s.code !== "kkn120")
                   .map((s) => {
                     const stStatus = stationStatuses.find(st => st.code === s.code);
                     return {
@@ -1280,7 +1278,7 @@ export default function AdminRadarPage() {
             <div>
               <h2 className="text-lg font-bold text-slate-100 flex items-center gap-2">
                 <Radio className="w-5 h-5 text-cyan-400" />
-                ภาพเรดาร์ตรวจอากาศจริง {(stations.length > 0 ? stations : DEFAULT_STATIONS).filter((s) => s.code !== "kkn120").length} สถานีทั่วประเทศ vs ขอบเขตกลุ่มฝนที่สกัดได้ (Live Radar Contour Verification)
+                ภาพเรดาร์ตรวจอากาศจริง {(stations.length > 0 ? stations : DEFAULT_STATIONS).length} สถานีทั่วประเทศ vs ขอบเขตกลุ่มฝนที่สกัดได้ (Live Radar Contour Verification)
               </h2>
               <p className="text-xs text-slate-400 mt-1">
                 เปรียบเทียบภาพเรดาร์จริง (TMD Raw Frames) กับรัศมีและกลุ่มฝนที่ระบบสกัดได้ เพื่อตรวจสอบความถูกต้องของการตรวจจับแบบ Real-Time
@@ -1294,7 +1292,6 @@ export default function AdminRadarPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pt-2">
             {(stations.length > 0 ? stations : DEFAULT_STATIONS)
-              .filter((s) => s.code !== "kkn120")
               .map((st) => {
                 const stStatus = stationStatuses.find((s) => s.code === st.code);
                 const isSelected = code === st.code;
@@ -2165,7 +2162,7 @@ export default function AdminRadarPage() {
         {/* Section 5: All Stations Table */}
         <section className="bg-slate-900/50 border border-slate-800 rounded-3xl p-6 shadow-2xl backdrop-blur">
           <h2 className="text-lg font-bold text-slate-100 mb-1 flex items-center gap-2">
-            📋 4. รายการสถานีเรดาร์ทั้งหมดในระบบ ({displayStations.length || 14} สถานี)
+            📋 4. รายการสถานีเรดาร์ทั้งหมดในระบบ ({displayStations.length} สถานี)
           </h2>
           <p className="text-xs text-slate-400 mb-4">
             💡 คลิกแถวสถานีในตารางเพื่อเลือกและเลื่อนไปยังเครื่องมือปรับจูนขอบเขตทันที (ซ่อนสถานีย่อย 120km)
@@ -2200,13 +2197,12 @@ export default function AdminRadarPage() {
                 ) : displayStations.length === 0 && !tableLoading ? (
                   <tr>
                     <td colSpan={7} className="py-6 text-center text-slate-500">
-                      ไม่พบสถานีเรดาร์ — กดปุ่ม <b>"นำเข้า 14 สถานีตั้งต้นเข้า Neon DB"</b> ด้านบน
+                      ไม่พบสถานีเรดาร์ — กดปุ่ม <b>"นำเข้า สถานีตั้งต้นเข้า Neon DB"</b> ด้านบน
                     </td>
                   </tr>
                 ) : (
                   stations.map((st) => {
                     const isSelected = code === st.code;
-                    const isHiddenSecondary = st.code === "kkn120";
                     const stStatus = stationStatuses.find(s => s.code === st.code);
                     const statusLabel = stStatus?.status || (st.code === "cmi240" ? "offline" : undefined);
 
@@ -2214,7 +2210,7 @@ export default function AdminRadarPage() {
                       <tr
                         key={st.code}
                         onClick={() => handleSelectStation(st)}
-                        className={`cursor-pointer transition-colors ${isHiddenSecondary ? "hidden" : ""} ${
+                        className={`cursor-pointer transition-colors ${
                           isSelected ? "bg-sky-950/40 text-white" : "hover:bg-slate-800/40 text-slate-300"
                         }`}
                       >

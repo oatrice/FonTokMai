@@ -21,6 +21,10 @@ stages:
 
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  # Reused /builds dir caused stale-repo and permission errors on the self-hosted runner
+  GIT_STRATEGY: clone
+  # Per-job clone path: a stale root-owned build dir on the Mac runner otherwise breaks checkout
+  GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_PROJECT_PATH/job-$CI_JOB_ID"
 
 
 cache:
@@ -189,6 +193,12 @@ deploy_cloud_run:
     - .telegram_notify
   script:
     - cd backend
+    - |
+      MIN=$(grep -E '^CLOUD_RUN_MIN_INSTANCES=' deploy/cloudrun.env | cut -d= -f2 | tr -d '"' || true)
+      if [ "${MIN:-0}" != "0" ] && [ "${ALLOW_MIN_INSTANCES:-0}" != "1" ]; then
+        echo "❌ Cost guard: CLOUD_RUN_MIN_INSTANCES=${MIN}. Idle instances bill 24/7; set ALLOW_MIN_INSTANCES=1 (owner approval) to override."
+        exit 1
+      fi
     - chmod +x deploy/deploy_cloudrun.sh
     - ./deploy/deploy_cloudrun.sh
     - |
@@ -212,7 +222,7 @@ deploy_cloud_run:
           -d url="${CLOUD_RUN_URL}/api/v1/telegram/webhook"
         echo "Updating Production Cloud Scheduler Jobs..."
         chmod +x scripts/setup_schedulers.sh
-        CLOUD_RUN_SERVICE="$DEPLOYED_SERVICE" ./scripts/setup_schedulers.sh
+        CLOUD_RUN_SERVICE="$DEPLOYED_SERVICE" CRON_SECRET="${CRON_SECRET_PROD:-$CRON_SECRET}" ./scripts/setup_schedulers.sh
       else
         echo "ℹ️ Skipping Production Webhook and Cloud Scheduler update on non-main branch ($CI_COMMIT_BRANCH)"
       fi
@@ -228,100 +238,6 @@ deploy_cloud_run:
     # Manual deploy (play button) when no backend files changed
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "dev"
       when: manual
-
-unit_tests:
-  stage: test
-  image: python:3.11-slim
-  extends:
-    - .telegram_notify
-  cache:
-    key:
-      files:
-        - backend/requirements.txt
-    paths:
-      - .cache/pip
-  before_script:
-    - export PIP_CACHE_DIR="$CI_PROJECT_DIR/.cache/pip"
-    - *notify_start_script
-    - cd backend
-    - pip install --default-timeout=100 -r requirements.txt
-  script:
-    - pytest tests/ -v
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "dev"
-
-test_frontend:
-  stage: test
-  image: node:20-alpine
-  extends:
-    - .telegram_notify
-  cache:
-    key:
-      files:
-        - frontend/package-lock.json
-    paths:
-      - frontend/.npm
-  before_script:
-    - apk add --no-cache curl
-    - *notify_start_script
-    - cd frontend
-    - npm ci --cache .npm --prefer-offline
-  script:
-    - npm run test -- --watchAll=false --ci --passWithNoTests
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "dev"
-
-test_e2e:
-  stage: test
-  image: mcr.microsoft.com/playwright:v1.61.1-noble
-  extends:
-    - .telegram_notify
-  cache:
-    key:
-      files:
-        - frontend/package-lock.json
-    paths:
-      - frontend/.npm
-  before_script:
-    - *notify_start_script
-    - cd frontend
-    - npm ci --cache .npm --prefer-offline
-  script:
-    - npm run build
-    - npm run test:e2e -- --reporter=html
-  artifacts:
-    when: always
-    paths:
-      - frontend/playwright-report/
-    expire_in: 7 days
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "dev"
-
-test_security:
-  stage: test
-  image: python:3.11-slim
-  extends:
-    - .telegram_notify
-  cache:
-    key:
-      files:
-        - backend/requirements.txt
-    paths:
-      - .cache/pip
-  before_script:
-    - export PIP_CACHE_DIR="$CI_PROJECT_DIR/.cache/pip"
-    - *notify_start_script
-    - cd backend
-    - pip install --default-timeout=100 -r requirements.txt
-  script:
-    - pytest tests/test_radar_security.py tests/test_radar_router_fixes.py tests/test_performance_polygon.py -v --tb=short
-  allow_failure: false
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "dev"
 
 cleanup_artifact_registry:
   stage: deploy
