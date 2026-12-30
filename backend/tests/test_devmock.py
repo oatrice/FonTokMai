@@ -193,5 +193,10 @@ async def test_scheduler_mock_state_injection():
                         mock_metrics_cls.return_value = AsyncMock()
                         await check_rain_and_alert()
                         # Should pass mock_state="rain" to predict_rain
-                        mock_svc.predict_rain.assert_called_with(10.0, 20.0, mock_state="rain", location_name=None)
+                        mock_svc.predict_rain.assert_called_with(
+                            10.0, 20.0,
+                            mock_state="rain",
+                            location_name=None,
+                            excluded_endpoints={"rainbow-global"},
+                        )
                         mock_send.assert_called()

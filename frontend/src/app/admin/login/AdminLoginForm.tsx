@@ -1,19 +1,20 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { navigateTo } from "@/lib/navigate";
 
 export function AdminLoginForm({ nextPath }: { nextPath: string }) {
-  const router = useRouter();
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loading) return;
+    if (loading || redirecting) return;
     setLoading(true);
     setError(null);
+    let navigating = false;
 
     try {
       const res = await fetch("/api/admin/login", {
@@ -23,8 +24,13 @@ export function AdminLoginForm({ nextPath }: { nextPath: string }) {
       });
 
       if (res.ok) {
-        router.replace(nextPath);
-        router.refresh();
+        // Keep the button in a redirecting state: router.replace() + refresh()
+        // could be interrupted before the new session cookie was used, leaving
+        // the user on /admin/login with no feedback (#372). A full navigation
+        // makes the server re-check the cookie for the target page.
+        navigating = true;
+        setRedirecting(true);
+        navigateTo(nextPath);
         return;
       }
 
@@ -38,7 +44,9 @@ export function AdminLoginForm({ nextPath }: { nextPath: string }) {
     } catch {
       setError("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่");
     } finally {
-      setLoading(false);
+      // On success the page is navigating away; keep the redirecting state so
+      // the form does not flash back to idle before the browser leaves.
+      if (!navigating) setLoading(false);
     }
   }
 
@@ -56,6 +64,7 @@ export function AdminLoginForm({ nextPath }: { nextPath: string }) {
           autoComplete="current-password"
           autoFocus
           required
+          disabled={redirecting}
           className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-500/20"
           placeholder="••••••••••••"
         />
@@ -67,12 +76,21 @@ export function AdminLoginForm({ nextPath }: { nextPath: string }) {
         </p>
       )}
 
+      {redirecting && (
+        <p
+          role="status"
+          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"
+        >
+          เข้าสู่ระบบสำเร็จ กำลังพาไปหน้าแดชบอร์ด…
+        </p>
+      )}
+
       <button
         type="submit"
-        disabled={loading || password.length === 0}
+        disabled={loading || redirecting || password.length === 0}
         className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-cyan-500/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {loading ? "กำลังเข้าสู่ระบบ…" : "เข้าสู่ระบบ"}
+        {redirecting ? "กำลังพาไปหน้าแดชบอร์ด…" : loading ? "กำลังเข้าสู่ระบบ…" : "เข้าสู่ระบบ"}
       </button>
     </form>
   );

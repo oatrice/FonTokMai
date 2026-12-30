@@ -15,6 +15,39 @@ router = APIRouter(
 
 logger = logging.getLogger(__name__)
 
+# Every callback query is acknowledged before any handling work (issue #22):
+# a Cloud Run cold start plus a weather/DB round-trip can let the query expire,
+# which makes Telegram answer 400 Bad Request. The weather-bound prefixes are
+# additionally offloaded to Cloud Tasks and never answer a second time.
+# Regression guard: tests/test_webhook_architecture.py checks this list.
+ACK_FIRST_CALLBACK_PREFIXES = (
+    "lock_target_",
+    "unlock_target_",
+    "switch_radar_",
+    "switch_global_",
+    "force_api_",
+    "compare_api_",
+    "raw_",
+    "presence_ans_",
+)
+
+
+def _callback_toast_text(data: str) -> str:
+    """Toast shown while the button's work runs; empty for instant DB actions."""
+    if data.startswith("lock_target_"):
+        return "กำลังล็อคเป้ากลุ่มฝน..."
+    if data.startswith("unlock_target_"):
+        return "กำลังปลดล็อคกลุ่มฝน..."
+    if data.startswith("switch_"):
+        return "กำลังดึงข้อมูลใหม่..."
+    if data.startswith("compare_api_"):
+        return "กำลังดึงข้อมูลเปรียบเทียบ..."
+    if data.startswith("presence_ans_"):
+        return "กำลังตรวจสอบกลุ่มฝน..."
+    if data.startswith(ACK_FIRST_CALLBACK_PREFIXES):
+        return "กำลังประมวลผล..."
+    return ""
+
 from app.routers.webhook_callbacks import handle_callback_query
 from app.routers.webhook_location import process_telegram_location
 from app.routers import webhook_commands, webhook_admin, webhook_devmock
@@ -93,26 +126,22 @@ async def _telegram_webhook_impl(request: Request, background_tasks: BackgroundT
         callback_query = payload["callback_query"]
         query_id = callback_query.get("id")
         data = callback_query.get("data", "")
-        
-        is_heavy = data.startswith(("lock_target_", "unlock_target_", "switch_radar_", "switch_global_", "force_api_", "compare_api_", "raw_"))
-        
-        if is_heavy:
-            toast_text = "กำลังประมวลผล..."
-            if data.startswith("lock_target_"): toast_text = "กำลังล็อคเป้ากลุ่มฝน..."
-            elif data.startswith("unlock_target_"): toast_text = "กำลังปลดล็อคกลุ่มฝน..."
-            elif data.startswith("switch_"): toast_text = "กำลังดึงข้อมูลใหม่..."
-            elif data.startswith("compare_api_"): toast_text = "กำลังดึงข้อมูลเปรียบเทียบ..."
-            
-            await telegram.answer_callback_query(query_id, text=toast_text)
-            
+
+        # Issue #22: acknowledge every callback before any handling work, so a
+        # Cloud Run cold start plus API latency cannot expire the query.
+        if query_id:
+            await telegram.answer_callback_query(query_id, text=_callback_toast_text(data))
+
+        if data.startswith(ACK_FIRST_CALLBACK_PREFIXES):
             from app.services.cloud_tasks import CloudTasksService
             tasks_svc = CloudTasksService()
             if not await tasks_svc.enqueue_task("worker/handle-callback", {"callback_query": callback_query, "already_answered": True}):
                 background_tasks.add_task(handle_callback_query, callback_query, already_answered=True)
             return {"status": "ok"}
-        else:
-            await handle_callback_query(callback_query)
-            return {"status": "ok"}
+
+        # Cheap DB-only actions still run inline but must not answer twice.
+        await handle_callback_query(callback_query, already_answered=True)
+        return {"status": "ok"}
 
     if "message" in payload:
         message = payload["message"]

@@ -309,10 +309,15 @@ class WeatherManager:
         message_id_to_edit: Optional[Union[str, int]] = None,
         show_labels: bool = True,
         location_name: Optional[str] = None,
+        excluded_endpoints: Optional[set[str]] = None,
     ) -> dict:
         """
         ดึงข้อมูลพยากรณ์ฝนโดยผ่านระบบ Fallback อัตโนมัติ:
         หรือบังคับ API ตาม force_endpoint
+
+        excluded_endpoints ใช้โดย alert scheduler เพื่อกันไม่ให้ coarse global
+        model (เช่น rainbow-global) สร้างแจ้งเตือนปลอม; endpoint ที่ถูกกันจะ
+        ถูกข้ามและไปตัวถัดไปใน fallback chain.
         """
         if mock_state == "error":
             return {"endpoint": "error", "error": "Simulated error from /devmock error"}
@@ -364,7 +369,11 @@ class WeatherManager:
         for ep in sorted_endpoints:
             if ep not in service_map:
                 continue
-                
+
+            if excluded_endpoints and ep in excluded_endpoints:
+                logger.info(f"Skipping {ep}: excluded by caller (alert quality guard)")
+                continue
+
             try:
                 result = await service_map[ep]()
                 logger.info(f"Successfully fetched weather from {ep} (accuracy: {reliabilities[ep]:.2f})")

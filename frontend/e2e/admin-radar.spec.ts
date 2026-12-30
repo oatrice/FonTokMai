@@ -105,10 +105,15 @@ const E2E_ADMIN_PASSWORD =
   process.env.ADMIN_DASHBOARD_PASSWORD || "e2e-admin-password";
 
 async function loginAsAdmin(page: Page) {
-  const response = await page.request.post("http://localhost:3005/api/admin/login", {
+  // Use a relative URL so the request follows Playwright's baseURL instead of
+  // a hardcoded port; a stale port turns a real auth problem into a timeout.
+  const response = await page.request.post("/api/admin/login", {
     data: { password: E2E_ADMIN_PASSWORD },
   });
-  expect(response.ok()).toBeTruthy();
+  expect(
+    response.ok(),
+    `admin login failed with HTTP ${response.status()}`,
+  ).toBeTruthy();
 }
 
 async function setupApiMocks(page: Page) {
@@ -175,11 +180,18 @@ async function setupApiMocks(page: Page) {
 test.describe("Admin Radar Page /admin/radar", () => {
 
   test.beforeEach(async ({ page }) => {
+    // The admin radar page carries a large SVG + GeoJSON payload. On a shared
+    // CI runner its first paint can exceed the default budget, which surfaced
+    // as `page.goto` timeouts on MR pipelines (#345). Give this suite room and
+    // gate on the map itself instead of the load event.
+    test.slow();
     await setupApiMocks(page);
     await loginAsAdmin(page);
-    await page.goto("/admin/radar");
+    await page.goto("/admin/radar", { waitUntil: "domcontentloaded" });
     // Wait for the SVG map to fully render
-    await page.waitForSelector("svg[role='img']", { timeout: 10000 });
+    await expect(page.locator("svg[role='img']").first()).toBeVisible({
+      timeout: 30_000,
+    });
   });
 
   // ── Page load ───────────────────────────────────────────────────────────────

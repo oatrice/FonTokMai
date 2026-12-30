@@ -124,6 +124,19 @@ KNOWN_TMD_RADAR_PRESETS = [
         "loop_crop_x": 8, "loop_crop_y": 13, "loop_crop_width": 750, "loop_crop_height": 750
     },
     {
+        "code": "rng",
+        "name": "Ranong (240km) / ระนอง",
+        "static_image_url": "https://weather.tmd.go.th/rng/rng240_latest.jpg",
+        "loop_page_url": "https://weather.tmd.go.th/rng240Loop.php",
+        "loop_gif_url": "https://weather.tmd.go.th/rng/rngloop.gif",
+        "center_lat": 9.96,
+        "center_lng": 98.63,
+        "radius_km": 240.0,
+        "lat_max": 12.12, "lng_min": 96.47, "lat_min": 7.80, "lng_max": 100.79,
+        "static_crop_x": 0, "static_crop_y": 0, "static_crop_width": 945, "static_crop_height": 945,
+        "loop_crop_x": 0, "loop_crop_y": 0, "loop_crop_width": 945, "loop_crop_height": 945
+    },
+    {
         "code": "tak",
         "name": "Doi Muser, Tak Province (240km) / ตาก (ดอยมูเซอ)",
         "static_image_url": "https://weather.tmd.go.th/tak/tak240_latest.jpg",

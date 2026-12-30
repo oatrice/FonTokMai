@@ -83,6 +83,8 @@ PHS240_BBOX = BoundingBox(lat_max=18.94, lng_min=98.11, lat_min=14.62, lng_max=1
 UBN240_BBOX = BoundingBox(lat_max=17.41, lng_min=102.72, lat_min=13.09, lng_max=107.04)
 SRT240_BBOX = BoundingBox(lat_max=11.29, lng_min=97.17, lat_min=6.97, lng_max=101.49)
 CMP240_BBOX = BoundingBox(lat_max=12.66, lng_min=97.02, lat_min=8.33, lng_max=101.34)
+# Ranong (rng) 240 km: center 9.96 N, 98.63 E, +/-2.16 deg (240 km).
+RNG240_BBOX = BoundingBox(lat_max=12.12, lng_min=96.47, lat_min=7.80, lng_max=100.79)
 PKT240_BBOX = BoundingBox(lat_max=10.04, lng_min=96.16, lat_min=5.72, lng_max=100.48)
 CHN240_BBOX = BoundingBox(lat_max=17.35, lng_min=97.88, lat_min=13.02, lng_max=102.36)
 RYG240_BBOX = BoundingBox(lat_max=14.84, lng_min=99.12, lat_min=10.52, lng_max=103.44)
@@ -402,6 +404,29 @@ STATIONS = {
         loop_crop_y=13,
         loop_crop_width=750,
         loop_crop_height=750,
+    ),
+    # Ranong (rng) replaces the stale Chumphon (cmp) feed for the upper Gulf /
+    # Andaman coast (#371). Static and loop images are 1209x945; the radar map is
+    # the left 945x945 square and the dBZ legend panel on the right is excluded.
+    "rng": StationConfig(
+        code="rng",
+        name="Ranong (240km) / ระนอง",
+        static_image_url="https://weather.tmd.go.th/rng/rng240_latest.jpg",
+        loop_page_url="https://weather.tmd.go.th/rng240Loop.php",
+        loop_gif_url="https://weather.tmd.go.th/rng/rngloop.gif",
+        bbox=RNG240_BBOX,
+        projection_type="azimuthal",
+        center_lat=9.96,
+        center_lng=98.63,
+        radius_km=240.0,
+        static_crop_x=0,
+        static_crop_y=0,
+        static_crop_width=945,
+        static_crop_height=945,
+        loop_crop_x=0,
+        loop_crop_y=0,
+        loop_crop_width=945,
+        loop_crop_height=945,
     ),
     "pkt240": StationConfig(
         code="pkt240",
