@@ -16,6 +16,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Admin login had no feedback or redirect (#372)**: `/admin/login` now keeps a "redirecting" state after a successful login and performs a full navigation to the target page, instead of an interrupted `router.replace()` that left the user on the form. Wrong passwords and network errors still show a visible alert.
 - **Admin radar e2e flake (#345)**: the admin radar spec now logs in through Playwright's `baseURL`, waits for `domcontentloaded`, and gates on the map SVG with a 30 s budget while the suite runs with `test.slow()`, so a heavy first paint on a shared MR runner no longer fails as a `page.goto` timeout.
 
+## [0.81.10] - 2026-12-12
+
+### Added
+- **Admin sync reasons on the radar page (#383)**: after a live sync, the summary banner now breaks down per-station reasons (`updated`/`fresh`/`unchanged`/`error`) with each station's last frame time, from the existing `station_details` sync payload. No backend or sync behavior change.
+
+
+## [0.81.9] - 2026-12-11
+
+### Fixed
+- **Radar smoke secret precedence**: the post-deploy smoke check now prefers `CRON_SECRET` (the value `deploy_cloudrun.sh` sets on Cloud Run) over `CRON_SECRET_PROD`, whose current CI value diverges and caused a false 401. Unifying the two variables remains phase 2 of #381.
+
+
+## [0.81.8] - 2026-12-11
+
+### Added
+- **Per-station sync reasons (#383)**: the radar sync summary now includes `skipped` and `station_details` with `reason` (`updated`/`fresh`/`unchanged`/`error`), `updated`, `error`, and `last_frame_timestamp` per station. The legacy `stations` map (`ok` / `error: ...`) is unchanged, and `succeeded` still counts only stations that stored a new frame.
+- **Report-only post-deploy smoke check**: `backend/scripts/smoke_radar_prod.py` checks health, the public stations list (12 active stations, no DB-unavailable payload), and that the admin endpoint does not return 401. Runs in CI as an allow-failure job on `main` until the owner decides to make it blocking.
+
+
+## [0.81.7] - 2026-12-11
+
+### Fixed
+- **#382 retirement migration on Postgres**: bind real datetimes for the TIMESTAMP columns and run the data update inside a savepoint, so a failed update can never roll back the added columns and break every radar station query.
+
+
+## [0.81.6] - 2026-12-11
+
+### Fixed
+- **Radar test isolation**: the #382 station test now invalidates the radar registry cache after cleanup, so later TMD radar e2e tests no longer see temporary test stations and fail with "Location out of bounds".
+
+
+## [0.81.5] - 2026-12-11
+
+### Fixed
+- **Radar station retirement (#382)**: `kkn120` is retired in the DB (`is_active=0` with `retired_at`, `retired_reason`, `last_data_at`) instead of being hidden by a hardcoded frontend filter. Default public/admin APIs and the admin UI now show the 12 active stations, while `?include_inactive=true` keeps the history searchable. Reactivate by setting `is_active=1` only, with no code change or new row.
+
+
+## [0.81.4] - 2026-12-07
+
+### Added
+- **Radar trial auto-stop (`RADAR_TRIAL_UNTIL`)**: `/cron/fetch-tmd-radar` and `/cron/check-rain` return `skipped` before enqueuing once the configured date passes, so no TMD download, snapshot upload, or external call happens; the two radar Cloud Scheduler jobs are paused best-effort (once an hour) and Telegram warns 24 h ahead and on expiry. Empty value = no expiry.
+
+### Changed
+- Radar cron cadence halved: `fetch-radar` every 30 min at `:05/:35` (96 → 48 runs/day) and `check-rain` every 30 min (72 → 48), 168 → 96 runs/day total.
+
 ## [0.81.3] - 2026-12-03
 
 ### Fixed

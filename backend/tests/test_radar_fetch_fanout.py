@@ -330,3 +330,59 @@ async def test_batch_routine_can_be_limited_to_one_station(monkeypatch):
     assert calls == ["hyi"]
     assert result["total"] == 1
     assert result["succeeded"] == 1
+
+
+@pytest.mark.asyncio
+async def test_batch_routine_reports_per_station_reason(monkeypatch):
+    """#383: legacy stations map stays, station_details carries the reason."""
+    from app import scheduler_tasks
+
+    outcomes = {
+        "chn": {"station": "chn", "updated": True, "error": None,
+                "last_frame_timestamp": "2026-12-11T03:45:00+00:00"},
+        "cmp": {"station": "cmp", "updated": False, "error": None, "reason": "fresh",
+                "last_frame_timestamp": "2026-12-11T03:45:00+00:00"},
+        "hyi": {"station": "hyi", "updated": False, "error": None, "reason": "unchanged",
+                "last_frame_timestamp": "2026-12-11T03:30:00+00:00"},
+        "tak": {"station": "tak", "updated": False, "error": "boom"},
+    }
+
+    async def fake_station(station):
+        return outcomes[station]
+
+    repo = MagicMock()
+    repo.record_cron_run = AsyncMock()
+
+    @asynccontextmanager
+    async def fake_repo_context():
+        yield repo
+
+    monkeypatch.setattr(scheduler_tasks, "fetch_tmd_radar_station", fake_station)
+    monkeypatch.setattr(scheduler_tasks, "get_repo_context", fake_repo_context)
+
+    result = await scheduler_tasks.fetch_tmd_radar_routine(
+        stations=["chn", "cmp", "hyi", "tak"]
+    )
+
+    assert result["total"] == 4
+    assert result["succeeded"] == 1
+    assert result["failed"] == 1
+    assert result["skipped"] == 2
+    # Legacy map is unchanged for existing consumers.
+    assert result["stations"] == {
+        "chn": "ok",
+        "cmp": "ok",
+        "hyi": "ok",
+        "tak": "error: boom",
+    }
+    details = result["station_details"]
+    assert details["chn"] == {
+        "status": "ok", "reason": "updated", "updated": True, "error": None,
+        "last_frame_timestamp": "2026-12-11T03:45:00+00:00",
+    }
+    assert details["cmp"]["reason"] == "fresh"
+    assert details["hyi"]["reason"] == "unchanged"
+    assert details["tak"] == {
+        "status": "error", "reason": "error", "updated": False, "error": "boom",
+        "last_frame_timestamp": None,
+    }
