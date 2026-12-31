@@ -94,6 +94,10 @@ def test_retired_station_hidden_by_default_and_searchable():
                 )
             )
             await db.commit()
+        # The registry caches the station map for 60s; drop it so later tests
+        # (e.g. TMD radar e2e) never see this test's temporary stations.
+        from app.services.tmd_radar_registry import radar_registry
+        radar_registry.invalidate_cache()
 
     asyncio.run(seed())
     try:

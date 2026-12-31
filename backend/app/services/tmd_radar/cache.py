@@ -308,7 +308,7 @@ class TMDCacheMixin:
         from app.services.ocr_service import OCRService
 
         station = self.station_code
-        result = {"station": station, "updated": False, "error": None}
+        result = {"station": station, "updated": False, "error": None, "last_frame_timestamp": None}
         now_ts = int(datetime.now(timezone.utc).timestamp())
 
         # 1. Check cache first (for smart polling skip)
@@ -333,6 +333,14 @@ class TMDCacheMixin:
                 f for f in frames
                 if isinstance(f.get("timestamp"), (int, float)) and f["timestamp"] <= now_ts + 300
             ]
+
+        if latest_ts:
+            try:
+                result["last_frame_timestamp"] = datetime.fromtimestamp(
+                    float(latest_ts), tz=timezone.utc
+                ).isoformat()
+            except (OverflowError, OSError, ValueError):
+                pass
 
         # Skip fetch if cache is fresh, has full 6 frames, and force is False
         # TMD publishes a new frame every 15 min. The old 20-min window meant a
@@ -721,6 +729,13 @@ class TMDCacheMixin:
                 logger.info(f"Cleaned up {deleted} old frames for {station}")
 
         result["updated"] = True
+        if ts:
+            try:
+                result["last_frame_timestamp"] = datetime.fromtimestamp(
+                    float(ts), tz=timezone.utc
+                ).isoformat()
+            except (OverflowError, OSError, ValueError):
+                pass
         return result
 
 

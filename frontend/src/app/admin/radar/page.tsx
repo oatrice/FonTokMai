@@ -85,13 +85,30 @@ interface StationTimeline {
   segments: StationTimelineSegment[];
 }
 
+interface StationSyncDetail {
+  status: string;
+  reason: string;
+  updated: boolean;
+  error: string | null;
+  last_frame_timestamp: string | null;
+}
+
 interface SyncSummary {
   total: number;
   succeeded: number;
   failed: number;
+  skipped?: number;
   duration_s: number;
   stations: Record<string, string>;
+  station_details?: Record<string, StationSyncDetail>;
 }
+
+const SYNC_REASON_LABELS: Record<string, string> = {
+  updated: "อัปเดตเฟรมใหม่",
+  fresh: "ข้าม (แคชยังสด)",
+  unchanged: "ข้าม (ภาพเดิม)",
+  error: "ผิดพลาด",
+};
 
 export default function AdminRadarPage() {
   const [stations, setStations] = useState<Station[]>([]);
@@ -963,6 +980,40 @@ export default function AdminRadarPage() {
                       {code}
                     </span>
                   ))}
+              </div>
+            )}
+            {syncSummary.station_details && (
+              <div className="text-xs text-sky-200/90 flex flex-col gap-1.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-semibold">เหตุผลต่อสถานี:</span>
+                  {Object.entries(
+                    Object.values(syncSummary.station_details).reduce<Record<string, number>>((acc, d) => {
+                      acc[d.reason] = (acc[d.reason] || 0) + 1;
+                      return acc;
+                    }, {})
+                  ).map(([reason, count]) => (
+                    <span key={reason} className="bg-sky-950/70 border border-sky-800/60 px-2 py-0.5 rounded font-mono text-[11px]">
+                      {SYNC_REASON_LABELS[reason] || reason}: {count}
+                    </span>
+                  ))}
+                  {typeof syncSummary.skipped === "number" && (
+                    <span className="text-sky-300/80">ข้ามรวม {syncSummary.skipped} สถานี (ไม่ใช่ข้อผิดพลาด)</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {Object.entries(syncSummary.station_details).map(([code, d]) => (
+                    <span
+                      key={code}
+                      className="bg-slate-900/70 border border-slate-700/60 px-2 py-0.5 rounded font-mono text-[11px]"
+                      title={d.error || d.last_frame_timestamp || ""}
+                    >
+                      {code}: {SYNC_REASON_LABELS[d.reason] || d.reason}
+                      {d.last_frame_timestamp
+                        ? ` (${new Date(d.last_frame_timestamp).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })})`
+                        : ""}
+                    </span>
+                  ))}
+                </div>
               </div>
             )}
           </div>
