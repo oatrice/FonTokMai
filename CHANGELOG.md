@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Local scripts/tests paths (#208)**: milestone lock scripts, QA report generator, and e2e test suites now resolve paths from the repo location (`REPO_ROOT`) instead of a hardcoded machine-specific `FonMaYang` path, so they work after the folder rename and on other machines.
+
 ### Added
 - **Ranong (rng) radar preset (#371)**: added the 240 km Ranong station (1209×945 static/loop frames, 945×945 map crop) to the backend catalog and runtime station registry so the upper Gulf/Andaman coast stays covered after the stale Chumphon (`cmp`) feed is deactivated.
 
