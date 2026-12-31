@@ -1,4 +1,4 @@
-name: Sync dev from GitLab
+name: Sync branches from GitLab
 
 on:
   schedule:
@@ -6,24 +6,24 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: sync-dev-from-gitlab
+  group: sync-from-gitlab
   cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
-  sync-dev:
+  sync:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout GitHub dev
+      - name: Checkout GitHub mirror
         uses: actions/checkout@v4
         with:
           ref: dev
           fetch-depth: 0
 
-      - name: Prepare deploy key
+      - name: Prepare deploy key (dev push triggers workflows)
         env:
           DEPLOY_KEY_SYNC: ${{ secrets.DEPLOY_KEY_SYNC }}
         run: |
@@ -33,7 +33,7 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan -t rsa,ecdsa,ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
 
-      - name: Pull GitLab dev and fast-forward GitHub dev
+      - name: Sync branches from GitLab (source of truth)
         env:
           GITLAB_SYNC_TOKEN: ${{ secrets.GITLAB_SYNC_TOKEN }}
         run: |
@@ -41,30 +41,51 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # GitLab is the source of truth. Only dev is synced: never main,
-          # staging, tags, or any other branch.
+          # GitLab is the source of truth. Sync dev, staging, main to the GitHub mirror.
+          # Side effect note: main.yml triggers on push to main/staging/dev and contains
+          # deploy jobs. To avoid duplicate deploys (GitLab CI already deploys), we push
+          # main/staging via GITHUB_TOKEN (origin) which does NOT trigger workflows.
+          # dev keeps deploy-key push so existing dev workflow triggers still run.
           git remote add gitlab "https://oauth2:${GITLAB_SYNC_TOKEN}@gitlab.com/oatricedev/FonMaYang.git"
           git remote add ghssh "git@github.com:oatrice/FonTokMai.git"
-          git fetch --no-tags gitlab dev
 
-          OLD_SHA="$(git rev-parse HEAD)"
-          NEW_SHA="$(git rev-parse gitlab/dev)"
-          echo "GitHub dev: $OLD_SHA"
-          echo "GitLab dev: $NEW_SHA"
+          BRANCHES="dev staging main"
+          SUMMARY_FILE="$GITHUB_STEP_SUMMARY"
+          echo "### GitLab -> GitHub mirror sync" >> "$SUMMARY_FILE"
 
-          if [ "$OLD_SHA" = "$NEW_SHA" ]; then
-            echo "dev is already in sync; nothing to push."
-          else
-            # Push with the deploy key, not GITHUB_TOKEN: pushes made with
-            # GITHUB_TOKEN do not trigger other workflows, so the pipeline
-            # would never start on the new commit.
-            git push --force-with-lease=refs/heads/dev:"$OLD_SHA" ghssh "$NEW_SHA:refs/heads/dev"
-            echo "Pushed GitLab dev to GitHub dev: $NEW_SHA"
-          fi
+          for BRANCH in $BRANCHES; do
+            echo "--- syncing $BRANCH ---"
+            git fetch --no-tags gitlab "$BRANCH"
 
-          {
-            echo "### dev sync"
-            echo "- old: \`$OLD_SHA\`"
-            echo "- new: \`$NEW_SHA\`"
-            echo "- changed: $([ "$OLD_SHA" = "$NEW_SHA" ] && echo no || echo yes)"
-          } >> "$GITHUB_STEP_SUMMARY"
+            OLD_SHA="$(git ls-remote --heads origin "$BRANCH" | awk '{print $1}')"
+            [ -n "$OLD_SHA" ] || OLD_SHA="none"
+            NEW_SHA="$(git rev-parse "gitlab/$BRANCH")"
+            echo "GitHub $BRANCH: $OLD_SHA"
+            echo "GitLab $BRANCH: $NEW_SHA"
+
+            if [ "$OLD_SHA" = "$NEW_SHA" ]; then
+              echo "$BRANCH is already in sync; nothing to push."
+              echo "- $BRANCH: in sync (\`$NEW_SHA\`)" >> "$SUMMARY_FILE"
+              continue
+            fi
+
+            if [ "$BRANCH" = "dev" ]; then
+              # Push with deploy key so dev workflows still trigger (existing behavior).
+              if [ "$OLD_SHA" = "none" ]; then
+                git push ghssh "$NEW_SHA:refs/heads/$BRANCH"
+              else
+                git push --force-with-lease="refs/heads/$BRANCH:$OLD_SHA" ghssh "$NEW_SHA:refs/heads/$BRANCH"
+              fi
+              echo "Pushed GitLab $BRANCH to GitHub $BRANCH via deploy key (workflows may trigger)."
+              echo "- $BRANCH: updated \`$OLD_SHA\` -> \`$NEW_SHA\` (deploy key; workflows may trigger)" >> "$SUMMARY_FILE"
+            else
+              # Push with GITHUB_TOKEN so main/staging mirror updates do NOT trigger workflows/deploys.
+              if [ "$OLD_SHA" = "none" ]; then
+                git push origin "$NEW_SHA:refs/heads/$BRANCH"
+              else
+                git push --force-with-lease="refs/heads/$BRANCH:$OLD_SHA" origin "$NEW_SHA:refs/heads/$BRANCH"
+              fi
+              echo "Pushed GitLab $BRANCH to GitHub $BRANCH via GITHUB_TOKEN (no workflow trigger)."
+              echo "- $BRANCH: updated \`$OLD_SHA\` -> \`$NEW_SHA\` (GITHUB_TOKEN; no workflow trigger)" >> "$SUMMARY_FILE"
+            fi
+          done
