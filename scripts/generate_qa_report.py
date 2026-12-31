@@ -11,8 +11,12 @@ def img_to_b64(path):
     except FileNotFoundError:
         return ""
 
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
 def build_report():
-    base = "/Users/oatrice/Software Project/FonMaYang/.worktrees/frontend-squad/scratch/qa_reports"
+    base = str(REPO_ROOT / "scratch" / "qa_reports")
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     
     suites = [
@@ -447,7 +451,7 @@ def build_report():
 </body>
 </html>"""
     
-    out_path = "/Users/oatrice/Software Project/FonMaYang/.worktrees/frontend-squad/scratch/qa_reports/production_qa_report.html"
+    out_path = str(REPO_ROOT / "scratch" / "qa_reports" / "production_qa_report.html")
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(html)
     print(f"✅ Professional QA Report generated: {out_path}")

@@ -2,12 +2,14 @@ import sys
 import os
 import json
 import sqlite3
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent
 
 def set_milestone_lock(is_locked: bool):
     db_paths = [
-        "/Users/oatrice/Software Project/FonMaYang/fonmayang.db",
-        "/Users/oatrice/Software Project/FonMaYang/backend/fonmayang.db",
-        "/Users/oatrice/Software Project/FonMaYang/.worktrees/frontend-squad/backend/fonmayang.db",
+        REPO_ROOT / "fonmayang.db",
+        REPO_ROOT / "backend" / "fonmayang.db",
     ]
     
     val_json = json.dumps("true" if is_locked else "false")

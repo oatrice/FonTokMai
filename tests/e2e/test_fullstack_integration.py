@@ -2,18 +2,19 @@ import asyncio
 import os
 import sqlite3
 import json
+from pathlib import Path
 from playwright.async_api import async_playwright
 
 def set_db_milestone_lock(is_locked: bool):
     val_json = json.dumps("true" if is_locked else "false")
+    REPO_ROOT = Path(__file__).resolve().parents[2]
     db_paths = [
-        "/Users/oatrice/Software Project/FonMaYang/fonmayang.db",
-        "/Users/oatrice/Software Project/FonMaYang/backend/fonmayang.db",
-        "/Users/oatrice/Software Project/FonMaYang/.worktrees/frontend-squad/backend/fonmayang.db",
+        REPO_ROOT / "fonmayang.db",
+        REPO_ROOT / "backend" / "fonmayang.db",
     ]
     for db_path in db_paths:
-        if os.path.exists(os.path.dirname(db_path)):
-            conn = sqlite3.connect(db_path)
+        if db_path.parent.exists():
+            conn = sqlite3.connect(str(db_path))
             cursor = conn.cursor()
             cursor.execute("CREATE TABLE IF NOT EXISTS system_config (key VARCHAR PRIMARY KEY, value_json TEXT);")
             cursor.execute("INSERT INTO system_config (key, value_json) VALUES ('milestone_lock', ?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json;", (val_json,))
